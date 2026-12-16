@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luanti Bridge Admin</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #222; background: #f6f7f9; }
+  h1 { margin-top: 0; }
+  .bar, .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .bar { margin-bottom: 1rem; }
+  input[type="password"] { padding: .4rem; min-width: 16rem; }
+  button { padding: .35rem .7rem; cursor: pointer; }
+  section { background: #fff; border: 1px solid #d9dde3; border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
+  .world { border-top: 1px solid #e6e8ec; padding: .75rem 0; }
+  .world:first-of-type { border-top: none; }
+  .meta { color: #555; font-size: .9rem; margin: .25rem 0 .5rem; }
+  .controls { margin: .4rem 0; padding-left: 1.2rem; }
+  .error { color: #b00020; margin-top: .5rem; }
+</style>
+</head>
+<body>
+<h1>Luanti Bridge Admin</h1>
+<div class="bar">
+  <label for="token">Admin token</label>
+  <input id="token" type="password" autocomplete="off">
+  <button id="load" type="button">Load worlds</button>
+  <button id="clearToken" type="button">Clear token</button>
+</div>
+<div id="error" class="error" role="alert"></div>
+<section>
+  <h2>Active worlds</h2>
+  <div id="active"></div>
+</section>
+<section>
+  <h2>Blocked worlds</h2>
+  <div id="blocked"></div>
+</section>
+<script>
+"use strict";
+const TOKEN_KEY = "luantibridge_admin_token";
+const tokenInput = document.getElementById("token");
+const errorBox = document.getElementById("error");
+const activeSection = document.getElementById("active");
+const blockedSection = document.getElementById("blocked");
+function setError(message) {
+  errorBox.textContent = message || "";
+}
+function getToken() {
+  return tokenInput.value.trim();
+}
+function saveToken(token) {
+  tokenInput.value = token;
+  if (token) {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  } else {
+    sessionStorage.removeItem(TOKEN_KEY);
+  }
+}
+async function api(path, options) {
+  const opts = Object.assign({}, options || {});
+  opts.headers = Object.assign(
+    {"Authorization": "Bearer " + getToken()},
+    opts.headers || {}
+  );
+  const response = await fetch(path, opts);
+  if (response.status === 204) {
+    return null;
+  }
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error || ("HTTP " + response.status));
+  }
+  return data;
+}
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) {
+    node.textContent = String(text);
+  }
+  if (className) {
+    node.className = className;
+  }
+  return node;
+}
+function button(label, onClick) {
+  const node = el("button", label);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+function renderWorld(world) {
+  const card = el("div", null, "world");
+  const title = el("strong", world.display_name || world.name);
+  card.appendChild(title);
+  const status = world.online ? "online" : "offline";
+  const meta = el(
+    "div",
+    world.uuid + " | " + world.name + " | mod " + world.mod_version +
+      " | last seen " + world.last_seen + " | " + status,
+    "meta"
+  );
+  card.appendChild(meta);
+  if (world.controls && world.controls.length > 0) {
+    const list = el("ul", null, "controls");
+    for (const control of world.controls) {
+      const item = el(
+        "li",
+        control.label + " (" + control.kind + ", " + control.id + ")"
+      );
+      list.appendChild(item);
+    }
+    card.appendChild(list);
+  }
+  const actions = el("div", null, "actions");
+  if (!world.blocked) {
+    actions.appendChild(button("Rename", async () => {
+      const name = window.prompt("New display name:", world.display_name || world.name);
+      if (name === null) return;
+      try {
+        await api("/admin/worlds/" + encodeURIComponent(world.uuid), {
+          method: "PATCH",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({display_name: name})
+        });
+        await refresh();
+      } catch (err) {
+        setError(err.message);
+      }
+    }));
+    actions.appendChild(button("Block", async () => {
+      if (!window.confirm("Block this world and clear its entities?")) return;
+      try {
+        await api("/admin/worlds/" + encodeURIComponent(world.uuid), {
+          method: "DELETE"
+        });
+        await refresh();
+      } catch (err) {
+        setError(err.message);
+      }
+    }));
+  } else {
+    actions.appendChild(button("Unblock", async () => {
+      try {
+        await api(
+          "/admin/worlds/" + encodeURIComponent(world.uuid) + "/unblock",
+          {method: "POST"}
+        );
+        await refresh();
+      } catch (err) {
+        setError(err.message);
+      }
+    }));
+  }
+  card.appendChild(actions);
+  return card;
+}
+function renderList(container, worlds) {
+  container.replaceChildren();
+  if (worlds.length === 0) {
+    container.appendChild(el("p", "None", "meta"));
+    return;
+  }
+  for (const world of worlds) {
+    container.appendChild(renderWorld(world));
+  }
+}
+async function refresh() {
+  setError("");
+  try {
+    const worlds = await api("/admin/worlds");
+    renderList(activeSection, worlds.filter((world) => !world.blocked));
+    renderList(blockedSection, worlds.filter((world) => world.blocked));
+  } catch (err) {
+    setError(err.message);
+  }
+}
+document.getElementById("load").addEventListener("click", async () => {
+  saveToken(getToken());
+  await refresh();
+});
+
+document.getElementById("clearToken").addEventListener("click", () => {
+  saveToken("");
+  activeSection.replaceChildren();
+  blockedSection.replaceChildren();
+  setError("");
+});
+
+const storedToken = sessionStorage.getItem(TOKEN_KEY);
+if (storedToken) {
+  tokenInput.value = storedToken;
+  refresh();
+}
+</script>
+</body>
+</html>
