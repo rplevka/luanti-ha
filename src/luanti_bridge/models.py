@@ -2,7 +2,7 @@ import re
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 
 MAX_PLAYERS = 64
@@ -20,6 +20,12 @@ def _strip(value: Any) -> Any:
     return value.strip() if isinstance(value, str) else value
 
 
+def _check_numeric(value: Any) -> Any:
+    if isinstance(value, bool) or isinstance(value, str):
+        raise ValueError("must be a number, not a boolean or string")
+    return value
+
+
 class PlayerState(_StrictModel):
     name: str = Field(min_length=1, max_length=64)
     hp: float = Field(allow_inf_nan=False)
@@ -31,17 +37,15 @@ class PlayerState(_StrictModel):
 
     @field_validator("hp", mode="before")
     @classmethod
-    def _reject_bool_hp(cls, value: Any) -> Any:
-        if isinstance(value, bool):
-            raise ValueError("hp must be a number, not a boolean")
-        return value
+    def _validate_hp(cls, value: Any) -> Any:
+        return _check_numeric(value)
 
 
 class ControlPayload(_StrictModel):
     id: str = Field(max_length=64, pattern=CONTROL_ID_RE.pattern)
     kind: Literal["lever", "lamp", "blinds", "button", "switch"]
     label: str = Field(min_length=1, max_length=MAX_LABEL)
-    state: bool | None = None
+    state: StrictBool | None = None
 
     @field_validator("label", mode="before")
     @classmethod
@@ -71,6 +75,11 @@ class SyncRequest(_StrictModel):
     @classmethod
     def _strip_text(cls, value: Any) -> Any:
         return _strip(value)
+
+    @field_validator("time_of_day", mode="before")
+    @classmethod
+    def _validate_time_of_day(cls, value: Any) -> Any:
+        return _check_numeric(value)
 
     @model_validator(mode="after")
     def _check_unique_control_ids(self) -> "SyncRequest":

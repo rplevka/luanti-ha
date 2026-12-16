@@ -64,3 +64,22 @@ def test_label_bounds():
         WorldRename(display_name=" ")
     with pytest.raises(ValidationError):
         WorldRename(display_name="x" * 81)
+
+
+@pytest.mark.parametrize("change", [
+    {"players": [{"name": "p", "hp": "20"}]},
+    {"players": [{"name": "p", "hp": True}]},
+    {"time_of_day": "0.5"},
+    {"time_of_day": True},
+    {"time_of_day": False},
+])
+def test_non_numeric_values_rejected(change):
+    with pytest.raises(ValidationError):
+        SyncRequest.model_validate(payload(**change))
+
+
+@pytest.mark.parametrize("state", [1, 0, "true", "false"])
+def test_non_bool_state_rejected(state):
+    control = {"id": "s_ok", "kind": "lever", "label": "L", "state": state}
+    with pytest.raises(ValidationError):
+        SyncRequest.model_validate(payload(controls=[control]))
