@@ -206,6 +206,20 @@ function Blocks:_persist(id, kind, state)
     end
 end
 
+function Blocks:_receptor_on(pos, node)
+    local adapter = self.mesecons_adapter
+    if type(adapter) == "table" and type(adapter.receptor_on) == "function" then
+        adapter:receptor_on(pos, node)
+    end
+end
+
+function Blocks:_receptor_off(pos, node)
+    local adapter = self.mesecons_adapter
+    if type(adapter) == "table" and type(adapter.receptor_off) == "function" then
+        adapter:receptor_off(pos, node)
+    end
+end
+
 function Blocks:set_state(pos, state)
     local node = read_node(self.core, pos)
     if node == nil then
@@ -220,6 +234,7 @@ function Blocks:set_state(pos, state)
     if target == nil then
         return false
     end
+    local swapped = false
     if node.name ~= target then
         if self.core == nil or type(self.core.swap_node) ~= "function" then
             return false
@@ -228,6 +243,7 @@ function Blocks:set_state(pos, state)
         if result == false then
             return false
         end
+        swapped = true
     end
     local id = block_id(pos)
     if id == nil then
@@ -238,6 +254,17 @@ function Blocks:set_state(pos, state)
     end
     if self.store ~= nil then
         self.store:set_block_state(id, normalized)
+    end
+    if swapped and info.kind == "lever" then
+        local new_node = read_node(self.core, pos)
+        if new_node == nil then
+            new_node = {name = target, param2 = node.param2 or 0}
+        end
+        if normalized then
+            self:_receptor_on(pos, new_node)
+        else
+            self:_receptor_off(pos, new_node)
+        end
     end
     return true
 end
@@ -276,12 +303,22 @@ function Blocks:apply_action(control_id, action)
             return false
         end
         self.core.swap_node(pos, {name = BUTTON_ON, param2 = node.param2 or 0})
+        local new_node = read_node(self.core, pos)
+        if new_node == nil then
+            new_node = {name = BUTTON_ON, param2 = node.param2 or 0}
+        end
+        self:_receptor_on(pos, new_node)
         local core = self.core
         if type(core.after) == "function" then
             core.after(1, function()
                 local current = read_node(core, pos)
                 if current ~= nil and current.name == BUTTON_ON then
                     core.swap_node(pos, {name = BUTTON_OFF, param2 = current.param2 or 0})
+                    local off_node = read_node(core, pos)
+                    if off_node == nil then
+                        off_node = {name = BUTTON_OFF, param2 = current.param2 or 0}
+                    end
+                    self:_receptor_off(pos, off_node)
                 end
             end)
         end
@@ -412,6 +449,10 @@ function Blocks:_register_nodes()
     if core == nil or type(core.register_node) ~= "function" then
         return
     end
+    local adapter = self.mesecons_adapter
+    local use_mesecons = type(adapter) == "table"
+        and type(adapter.receptor_fields) == "function"
+        and type(adapter.effector_fields) == "function"
     for _, entry in ipairs(NODE_DEFS) do
         local def = {
             description = KIND_META[entry.kind].label,
@@ -440,6 +481,20 @@ function Blocks:_register_nodes()
         end
         if entry.kind == "blinds" then
             def.light_propagates = entry.state == true
+        end
+        if use_mesecons then
+            if entry.kind == "lever" or entry.kind == "button" then
+                def.mesecons = adapter:receptor_fields(entry.state and "on" or "off")
+            else
+                def.mesecons = adapter:effector_fields(
+                    function(pos, node)
+                        return self:set_state(pos, true)
+                    end,
+                    function(pos, node)
+                        return self:set_state(pos, false)
+                    end
+                )
+            end
         end
         core.register_node(entry.name, def)
     end
@@ -480,9 +535,11 @@ function Blocks:_refresh_node(pos, node)
     if id == nil then
         return
     end
+    local reset_button = false
     if info.kind == "button" and current.name == BUTTON_ON then
         if self.core ~= nil and type(self.core.swap_node) == "function" then
-            self.core.swap_node(pos, {name = BUTTON_OFF, param2 = current.param2 or 0})
+            local result = self.core.swap_node(pos, {name = BUTTON_OFF, param2 = current.param2 or 0})
+            reset_button = result ~= false
         end
         current = {name = BUTTON_OFF, param2 = current.param2 or 0}
         info = NODE_INFO[current.name]
@@ -495,6 +552,13 @@ function Blocks:_refresh_node(pos, node)
     local label = self:_label(kind, pos)
     self:_ensure_control(id, kind, label, state)
     self:_persist(id, kind, state)
+    if reset_button then
+        local new_node = read_node(self.core, pos)
+        if new_node == nil then
+            new_node = current
+        end
+        self:_receptor_off(pos, new_node)
+    end
 end
 
 function Blocks:_restore_blocks()

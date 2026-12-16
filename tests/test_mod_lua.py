@@ -3,7 +3,7 @@ from pathlib import Path
 import lupa
 
 ROOT = Path(__file__).resolve().parents[1]
-LUA_TESTS = ["test_store.lua", "test_api.lua", "test_controls.lua", "test_sync.lua", "test_init.lua", "test_blocks.lua"]  # extend in later tasks
+LUA_TESTS = ["test_store.lua", "test_api.lua", "test_controls.lua", "test_sync.lua", "test_init.lua", "test_blocks.lua", "test_mesecons.lua"]  # extend in later tasks
 
 
 def _run(script):
