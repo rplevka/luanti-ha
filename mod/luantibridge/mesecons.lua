@@ -20,11 +20,47 @@ function M.detect(core)
     if not is_function(m.receptor_on) or not is_function(m.receptor_off) then
         return nil
     end
-    if type(m.rules) ~= "table" or not is_function(m.rules.buttonlike_get) then
+    if type(m.rules) ~= "table" then
+        return nil
+    end
+    local has_default = type(m.rules.default) == "table"
+    local has_buttonlike = is_function(m.rules.buttonlike_get)
+    if not has_default and not has_buttonlike then
         return nil
     end
     if type(m.state) ~= "table" or m.state.on == nil or m.state.off == nil then
         return nil
+    end
+
+    local function warn(message)
+        if is_function(core.log) then
+            pcall(core.log, "warning", "[luantibridge] mesecons " .. message)
+        end
+    end
+
+    local function resolve_rules(node)
+        if type(m.rules.default) == "table" then
+            return m.rules.default
+        end
+        local ok, rules = pcall(m.rules.buttonlike_get, node)
+        if not ok then
+            warn("rules lookup failed: " .. tostring(rules))
+            return nil
+        end
+        return rules
+    end
+
+    local function call_receptor(method, pos, node)
+        local rules = resolve_rules(node)
+        if rules == nil then
+            return false
+        end
+        local ok, result = pcall(method, pos, rules)
+        if not ok then
+            warn("call failed: " .. tostring(result))
+            return false
+        end
+        return result
     end
 
     local adapter = {}
@@ -35,7 +71,7 @@ function M.detect(core)
         else
             pos, node = first, second
         end
-        return m.receptor_on(pos, m.rules.buttonlike_get(node))
+        return call_receptor(m.receptor_on, pos, node)
     end
     function adapter.receptor_off(first, second, third)
         local pos, node
@@ -44,7 +80,7 @@ function M.detect(core)
         else
             pos, node = first, second
         end
-        return m.receptor_off(pos, m.rules.buttonlike_get(node))
+        return call_receptor(m.receptor_off, pos, node)
     end
     function adapter.receptor_fields(first, second)
         local state = first
@@ -55,7 +91,7 @@ function M.detect(core)
             receptor = {
                 state = m.state[state],
                 rules = function(node)
-                    return m.rules.buttonlike_get(node)
+                    return resolve_rules(node)
                 end,
             },
         }
@@ -70,7 +106,7 @@ function M.detect(core)
         return {
             effector = {
                 rules = function(node)
-                    return m.rules.buttonlike_get(node)
+                    return resolve_rules(node)
                 end,
                 action_on = action_on,
                 action_off = action_off,

@@ -62,6 +62,7 @@ class WorldRuntime:
     last_seen: int = 0
     world_state_json: str | None = None
     control_states: dict[str, str] = field(default_factory=dict)
+    published_control_states: dict[str, str] = field(default_factory=dict)
     controls: dict[str, ControlRecord] = field(default_factory=dict)
 
 
@@ -100,7 +101,11 @@ class BridgeService:
     def _publish(self, topic: str, payload: str, retain: bool) -> bool:
         if self._publisher is None:
             return False
-        return bool(self._publisher.publish(topic, payload, retain=retain))
+        published = bool(self._publisher.publish(topic, payload, retain=retain))
+        if published and retain and payload:
+            with self._db.transaction() as conn:
+                remove_pending_clear(conn, topic)
+        return published
 
     def _clear_topic(self, topic: str) -> bool:
         cleared = self._publish(topic, "", retain=True)
@@ -184,6 +189,7 @@ class BridgeService:
                 delete_control(conn, world_uuid, old_id)
             self._queue.drop_control(world_uuid, old_id)
             runtime.control_states.pop(old_id, None)
+            runtime.published_control_states.pop(old_id, None)
             runtime.controls.pop(old_id, None)
 
         for control in payload.controls:
@@ -210,11 +216,13 @@ class BridgeService:
             )
             if control.kind == "button":
                 runtime.control_states.pop(control.id, None)
+                runtime.published_control_states.pop(control.id, None)
                 continue
             value = control_state_value(control.kind, control.state)
-            if runtime.control_states.get(control.id) != value:
-                self._publish(state_topic, value, True)
-                runtime.control_states[control.id] = value
+            runtime.control_states[control.id] = value
+            if runtime.published_control_states.get(control.id) != value:
+                if self._publish(state_topic, value, True):
+                    runtime.published_control_states[control.id] = value
 
     def _reconcile_discovery(self, world_uuid: str, world_row: WorldRecord) -> None:
         with self._db.read() as conn:
@@ -413,9 +421,9 @@ class BridgeService:
                     state_topic = control.state_topic or control_state_topic(
                         self._settings, world.uuid, control_id
                     )
-                    self._publish(
-                        state_topic, runtime.control_states[control_id], True
-                    )
+                    value = runtime.control_states[control_id]
+                    if self._publish(state_topic, value, True):
+                        runtime.published_control_states[control_id] = value
 
             self._publish(status_topic(self._settings), "online", True)
 

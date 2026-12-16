@@ -67,9 +67,17 @@ async function api(path, options) {
   if (response.status === 204) {
     return null;
   }
-  const data = await response.json();
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (err) {
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+    throw new Error("Invalid response (HTTP " + response.status + ")");
+  }
   if (!response.ok) {
-    throw new Error(data.error || ("HTTP " + response.status));
+    throw new Error((data && data.error) || ("HTTP " + response.status));
   }
   return data;
 }

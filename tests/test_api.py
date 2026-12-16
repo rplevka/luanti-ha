@@ -335,3 +335,12 @@ def test_create_app_wires_mqtt_manager():
     with TestClient(app):
         assert manager.started == 1
     assert manager.stopped == 1
+
+
+def test_admin_page_handles_non_json_proxy_errors(client):
+    html = client.get("/admin").text
+    start = html.index("async function api")
+    block = html[start : html.index("function el(", start)]
+    assert "await response.json()" in block
+    assert "try {" in block and "catch" in block
+    assert '"HTTP " + response.status' in block

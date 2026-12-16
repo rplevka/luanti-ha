@@ -199,3 +199,29 @@ assert(first_delay({
     ["luantibridge.token"] = base["luantibridge.token"],
     ["luantibridge.interval"] = "bogus",
 }) == 2, "non-numeric interval must fall back to 2")
+
+-- World folder names strip trailing separators and clamp to 1-64 characters
+local function payload_world_name(path)
+    local world_capture = {requests = {}}
+    local world_core = make_core({
+        ["luantibridge.url"] = "http://bridge:8080",
+        ["luantibridge.token"] = "secret",
+    }, make_http(world_capture))
+    world_core.get_worldpath = function() return path end
+    load_init(world_core)
+    assert(#world_core.jobs >= 1)
+    world_core.jobs[1].fn()
+    assert(#world_capture.requests == 1)
+    local payload, parse_error = world_core.parse_json(world_capture.requests[1].data)
+    assert(parse_error == nil and type(payload) == "table")
+    return payload.name
+end
+assert(payload_world_name("/tmp/My World/") == "My World",
+    "trailing slash must be stripped from world name")
+assert(payload_world_name("/tmp/My World///") == "My World",
+    "multiple trailing slashes must be stripped from world name")
+assert(payload_world_name("/") == "world", "root path must fall back to world")
+assert(payload_world_name("/tmp/" .. string.rep("a", 70)) == string.rep("a", 64),
+    "long world folder name must be clamped to 64 characters")
+assert(payload_world_name("/tmp/" .. string.rep("b", 64)) == string.rep("b", 64),
+    "64-character world folder name must be preserved")

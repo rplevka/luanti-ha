@@ -5,6 +5,7 @@ local M = {}
 local MAX_CONTROLS = 128
 local MAX_ID_LENGTH = 64
 local LBM_NAME = "luantibridge:refresh"
+local SWEEP_INTERVAL = 10
 
 local MODPREFIX = "luantibridge:"
 local LEVER_OFF = MODPREFIX .. "lever_off"
@@ -165,6 +166,7 @@ function M.new(core, controls, store, modpath, mesecons_adapter)
     self:_register_nodes()
     self:_register_lbm()
     self:_restore_blocks()
+    self:_register_tick()
     return self
 end
 
@@ -458,7 +460,7 @@ function Blocks:_register_nodes()
             description = KIND_META[entry.kind].label,
             drawtype = "normal",
             tiles = {entry.name:sub(#MODPREFIX + 1) .. ".png"},
-            groups = {},
+            groups = {dig_immediate = 2},
             drop = entry.drop,
             after_place_node = function(pos, placer, itemstack, pointed_thing)
                 self:_after_place_node(pos, placer, itemstack, pointed_thing)
@@ -479,8 +481,11 @@ function Blocks:_register_nodes()
         if entry.kind == "lamp" and entry.state then
             def.light_source = 14
         end
-        if entry.kind == "blinds" then
-            def.light_propagates = entry.state == true
+        if entry.name == BLINDS_OPEN then
+            def.drawtype = "glasslike"
+            def.paramtype = "light"
+            def.sunlight_propagates = true
+            def.use_texture_alpha = "clip"
         end
         if use_mesecons then
             if entry.kind == "lever" or entry.kind == "button" then
@@ -559,6 +564,67 @@ function Blocks:_refresh_node(pos, node)
         end
         self:_receptor_off(pos, new_node)
     end
+end
+
+function Blocks:_register_tick()
+    local core = self.core
+    if core == nil or type(core.register_globalstep) ~= "function" then
+        return
+    end
+    local elapsed = 0
+    core.register_globalstep(function(dtime)
+        if type(dtime) == "number" and dtime == dtime and dtime > 0 then
+            elapsed = elapsed + dtime
+        end
+        if elapsed < SWEEP_INTERVAL then
+            return
+        end
+        elapsed = 0
+        local ok, err = pcall(function()
+            self:sweep_loaded_blocks()
+        end)
+        if not ok and type(core.log) == "function" then
+            pcall(core.log, "warning", "[luantibridge] block sweep failed: " .. tostring(err))
+        end
+    end)
+end
+
+function Blocks:sweep_loaded_blocks()
+    local core = self.core
+    if core == nil or type(core.get_node_or_nil) ~= "function" then
+        return 0
+    end
+    if self.store == nil or type(self.store.get_blocks) ~= "function" then
+        return 0
+    end
+    local stored = self.store:get_blocks()
+    if type(stored) ~= "table" then
+        return 0
+    end
+    local ids = {}
+    for id in pairs(stored) do
+        ids[#ids + 1] = id
+    end
+    table.sort(ids)
+    local removed = 0
+    for _, id in ipairs(ids) do
+        local pos = decode_block_id(id)
+        if pos ~= nil then
+            local ok, node = pcall(core.get_node_or_nil, pos)
+            if ok
+                and type(node) == "table"
+                and type(node.name) == "string"
+                and node.name ~= "ignore"
+                and NODE_INFO[node.name] == nil then
+                if self.controls ~= nil and type(self.controls.unregister_block) == "function" then
+                    self.controls:unregister_block(id)
+                end
+                self.store:remove_block(id)
+                removed = removed + 1
+            end
+        end
+    end
+    return removed
 end
 
 function Blocks:_restore_blocks()

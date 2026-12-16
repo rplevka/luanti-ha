@@ -102,7 +102,13 @@ else
                 world_path = value
             end
         end
-        local world_name = world_path:match("([^/\\]+)$") or "world"
+        local world_name = world_path:gsub("[/\\]+$", "")
+        world_name = world_name:match("([^/\\]+)$") or "world"
+        if #world_name < 1 then
+            world_name = "world"
+        elseif #world_name > 64 then
+            world_name = world_name:sub(1, 64)
+        end
 
         local api = Api.new(core, http, service_url, token)
         sync = Sync.new(core, api, controls, {

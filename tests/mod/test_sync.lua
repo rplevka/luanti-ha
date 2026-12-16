@@ -350,3 +350,65 @@ stop_sync:stop()
 stop_call.callback({commands = {{id = "c1", control = "s_porch", action = "on"}}}, nil)
 assert(#stop_core.jobs == 2, "stopped sync must not schedule after callback")
 assert(#stop_controls.calls == 0, "stopped sync must not apply commands")
+
+-- time_of_day is wrapped into [0, 1) so finite out-of-range values never cause 422 loops
+local function wrapped_time(raw)
+    local time_core = new_core()
+    time_core.get_timeofday = function() return raw end
+    local time_sync = make_sync(time_core, new_api(), new_controls())
+    return time_sync:build_payload().time_of_day
+end
+assert(wrapped_time(1.0) == 0, "time_of_day 1.0 must wrap to 0")
+assert(wrapped_time(1.25) == 0.25, "time_of_day 1.25 must wrap to 0.25")
+assert(wrapped_time(-0.25) == 0.75, "time_of_day -0.25 must wrap to 0.75")
+assert(wrapped_time(2.0) == 0, "time_of_day 2.0 must wrap to 0")
+assert(wrapped_time(0 / 0) == 0, "NaN time_of_day must fall back to 0")
+assert(wrapped_time(math.huge) == 0, "infinite time_of_day must fall back to 0")
+
+-- Error responses log a throttled warning once per error streak; success resets
+local log_core = new_core()
+local log_api = new_api()
+local log_controls = new_controls()
+local log_sync = make_sync(log_core, log_api, log_controls)
+log_sync:start()
+local logged_errors = {"invalid_token", "validation_error", "http_500", "timeout", "network"}
+for _, err in ipairs(logged_errors) do
+    fire_last(log_core)
+    local call = log_api.calls[#log_api.calls]
+    local before = count_logs(log_core)
+    call.callback({error = err, secret = "secret-token-value"}, err)
+    assert(count_logs(log_core) == before + 1, "missing warning for " .. err)
+    local entry = log_core.logs[#log_core.logs]
+    assert(entry.level == "warning", "sync error must log at warning level")
+    assert(entry.message:find(err, 1, true) ~= nil, "warning must name error " .. err)
+    assert(entry.message:find("secret-token-value", 1, true) == nil, "warning must not log payload secrets")
+    fire_last(log_core)
+    call = log_api.calls[#log_api.calls]
+    call.callback(nil, err)
+    assert(count_logs(log_core) == before + 1, "repeated " .. err .. " must not log again")
+end
+fire_last(log_core)
+local before_switch = count_logs(log_core)
+log_api.calls[#log_api.calls].callback(nil, "timeout")
+assert(count_logs(log_core) == before_switch + 1, "distinct error must log a new warning")
+fire_last(log_core)
+log_api.calls[#log_api.calls].callback({commands = {}}, nil)
+fire_last(log_core)
+local before_reset = count_logs(log_core)
+log_api.calls[#log_api.calls].callback(nil, "invalid_token")
+assert(count_logs(log_core) == before_reset + 1, "success must reset error log streak")
+
+-- Synchronous API exception logs one throttled warning without leaking details
+local fail_core = new_core()
+local fail_api = {}
+function fail_api:sync()
+    error("internal detail token=secret-token")
+end
+local fail_sync = make_sync(fail_core, fail_api, new_controls())
+fail_sync:start()
+fire_last(fail_core)
+assert(count_logs(fail_core) == 1, "API exception must log exactly once")
+local fail_entry = fail_core.logs[1]
+assert(fail_entry.level == "warning")
+assert(fail_entry.message:find("network", 1, true) ~= nil, "exception should log network reason")
+assert(fail_entry.message:find("secret-token", 1, true) == nil, "exception log must not leak details")

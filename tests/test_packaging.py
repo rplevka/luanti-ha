@@ -28,6 +28,7 @@ def test_pyproject_includes_static_package_data():
     pyproject = _text("pyproject.toml")
     assert "[tool.setuptools.package-data]" in pyproject
     assert 'luanti_bridge = ["static/*"]' in pyproject
+    assert 'pythonpath = ["."]' in pyproject
 
 
 def test_dockerignore_excludes_local_artifacts():

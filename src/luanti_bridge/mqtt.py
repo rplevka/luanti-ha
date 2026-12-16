@@ -51,6 +51,18 @@ def _reason_is_failure(reason_code: Any) -> bool:
     return bool(getattr(reason_code, "is_failure", False))
 
 
+def _subscribe_failed(result: Any) -> bool:
+    if result is None:
+        return False
+    if isinstance(result, (tuple, list)):
+        if not result:
+            return False
+        reason_code = result[0]
+    else:
+        reason_code = getattr(result, "rc", result)
+    return _reason_is_failure(reason_code)
+
+
 class MqttManager:
     def __init__(
         self,
@@ -70,19 +82,30 @@ class MqttManager:
         client_id = f"luanti-bridge-{secrets.token_hex(6)}"
         client = self._client_factory(client_id)
         self._client = client
-        client.on_connect = self._on_connect
-        client.on_disconnect = self._on_disconnect
-        client.on_message = self._on_message
-        if self._settings.mqtt_username:
-            client.username_pw_set(
-                self._settings.mqtt_username, self._settings.mqtt_password
+        self._connected = False
+        try:
+            client.on_connect = self._on_connect
+            client.on_disconnect = self._on_disconnect
+            client.on_message = self._on_message
+            if self._settings.mqtt_username:
+                client.username_pw_set(
+                    self._settings.mqtt_username, self._settings.mqtt_password
+                )
+            if self._settings.mqtt_tls:
+                client.tls_set(ca_certs=self._settings.mqtt_ca_file)
+            client.will_set(
+                status_topic(self._settings), "offline", qos=1, retain=True
             )
-        if self._settings.mqtt_tls:
-            client.tls_set(ca_certs=self._settings.mqtt_ca_file)
-        client.will_set(status_topic(self._settings), "offline", qos=1, retain=True)
-        client.reconnect_delay_set(1, 30)
-        client.connect_async(self._settings.mqtt_host, self._settings.mqtt_port, keepalive=60)
-        client.loop_start()
+            client.reconnect_delay_set(1, 30)
+            client.connect_async(
+                self._settings.mqtt_host, self._settings.mqtt_port, keepalive=60
+            )
+            client.loop_start()
+        except Exception:
+            self._client = None
+            self._connected = False
+            logger.exception("MQTT client setup failed")
+            raise
 
     def _on_connect(
         self,
@@ -98,9 +121,16 @@ class MqttManager:
             return
         self._connected = True
         try:
-            client.subscribe(
+            result = client.subscribe(
                 f"{self._settings.base_topic}/worlds/+/controls/+/set", qos=1
             )
+        except Exception:
+            logger.exception("MQTT subscribe failed")
+            return
+        if _subscribe_failed(result):
+            logger.error("MQTT subscribe failed: result=%r", result)
+            return
+        try:
             self._service.on_mqtt_connect()
         except Exception:
             logger.exception("MQTT connect handling failed")

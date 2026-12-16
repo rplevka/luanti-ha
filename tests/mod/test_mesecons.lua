@@ -93,19 +93,21 @@ local function make_core()
     return core
 end
 
-local function make_mesecon(capture)
+local DEFAULT_RULES = {
+    {x = 0, y = -1, z = 0},
+    {x = 1, y = 0, z = 0},
+}
+local BUTTONLIKE_RULES = {{x = 1, y = 0, z = 0}}
+
+local function make_mesecon(capture, opts)
     capture = capture or {}
+    opts = opts or {}
     capture.receptor_on_calls = capture.receptor_on_calls or {}
     capture.receptor_off_calls = capture.receptor_off_calls or {}
     capture.rules_nodes = capture.rules_nodes or {}
-    return {
+    local m = {
         state = {on = "on", off = "off"},
-        rules = {
-            buttonlike_get = function(node)
-                capture.rules_nodes[#capture.rules_nodes + 1] = node
-                return {{x = 1, y = 0, z = 0}}
-            end,
-        },
+        rules = {},
         receptor_on = function(pos, rules)
             capture.receptor_on_calls[#capture.receptor_on_calls + 1] = {
                 pos = pos,
@@ -119,6 +121,16 @@ local function make_mesecon(capture)
             }
         end,
     }
+    if opts.default ~= false then
+        m.rules.default = opts.default or DEFAULT_RULES
+    end
+    if opts.buttonlike ~= false then
+        m.rules.buttonlike_get = function(node)
+            capture.rules_nodes[#capture.rules_nodes + 1] = node
+            return opts.buttonlike_rules or BUTTONLIKE_RULES
+        end
+    end
+    return m
 end
 
 local function with_global_mesecon(value, fn)
@@ -135,6 +147,25 @@ local function assert_buttonlike_rules(rules)
     assert(type(rules) == "table" and #rules == 1, "expected one buttonlike rule")
     assert(rules[1].x == 1 and rules[1].y == 0 and rules[1].z == 0,
         "unexpected buttonlike rule coordinates")
+end
+
+local function assert_default_rules(rules)
+    assert(type(rules) == "table" and #rules == 2, "expected mesecons.rules.default")
+    assert(rules[1].x == 0 and rules[1].y == -1 and rules[1].z == 0,
+        "unexpected default rule 1")
+    assert(rules[2].x == 1 and rules[2].y == 0 and rules[2].z == 0,
+        "unexpected default rule 2")
+end
+
+local function warning_count(core, needle)
+    local count = 0
+    for _, entry in ipairs(core.logs) do
+        if entry.level == "warning" and type(entry.message) == "string"
+            and entry.message:find(needle, 1, true) then
+            count = count + 1
+        end
+    end
+    return count
 end
 
 local function make_world(adapter)
@@ -178,7 +209,11 @@ end)
 local missing_cases = {
     {label = "receptor_on", mutate = function(m) m.receptor_on = nil end},
     {label = "receptor_off", mutate = function(m) m.receptor_off = nil end},
-    {label = "rules.buttonlike_get", mutate = function(m) m.rules.buttonlike_get = nil end},
+    {label = "rules", mutate = function(m) m.rules = nil end},
+    {label = "rules entries", mutate = function(m)
+        m.rules.default = nil
+        m.rules.buttonlike_get = nil
+    end},
     {label = "state.on", mutate = function(m) m.state.on = nil end},
     {label = "state.off", mutate = function(m) m.state.off = nil end},
 }
@@ -190,6 +225,16 @@ for _, case in ipairs(missing_cases) do
             "missing " .. case.label .. " must disable hooks")
     end)
 end
+
+-- rules.default alone is enough; buttonlike_get alone still works as fallback
+with_global_mesecon(make_mesecon({}, {buttonlike = false}), function()
+    assert(Mesecons.detect(make_core()) ~= nil,
+        "rules.default without buttonlike_get must be sufficient")
+end)
+with_global_mesecon(make_mesecon({}, {default = false}), function()
+    assert(Mesecons.detect(make_core()) ~= nil,
+        "buttonlike_get without rules.default must remain supported")
+end)
 
 -- Adapter exposes receptor/effector helpers using mesecon API
 local adapter_capture = {}
@@ -206,7 +251,7 @@ with_global_mesecon(make_mesecon(adapter_capture), function()
     assert(receptor_fields.receptor ~= nil)
     assert(receptor_fields.receptor.state == m.state.on)
     assert(type(receptor_fields.receptor.rules) == "function")
-    assert_buttonlike_rules(receptor_fields.receptor.rules({name = "node_on"}))
+    assert_default_rules(receptor_fields.receptor.rules({name = "node_on"}))
     assert(adapter.receptor_fields("off").receptor.state == m.state.off)
 
     local action_on = function() end
@@ -216,7 +261,7 @@ with_global_mesecon(make_mesecon(adapter_capture), function()
     assert(type(effector_fields.effector.rules) == "function")
     assert(effector_fields.effector.action_on == action_on)
     assert(effector_fields.effector.action_off == action_off)
-    assert_buttonlike_rules(effector_fields.effector.rules({name = "node_effector"}))
+    assert_default_rules(effector_fields.effector.rules({name = "node_effector"}))
 
     local pos = {x = 2, y = 3, z = 4}
     adapter.receptor_on(pos, {name = "receptor_on_node"})
@@ -225,16 +270,70 @@ with_global_mesecon(make_mesecon(adapter_capture), function()
     assert(#adapter_capture.receptor_off_calls == 1, "adapter receptor_off must call mesecon")
     local on_call = adapter_capture.receptor_on_calls[1]
     assert(on_call.pos == pos)
-    assert_buttonlike_rules(on_call.rules)
+    assert_default_rules(on_call.rules)
     local off_call = adapter_capture.receptor_off_calls[1]
     assert(off_call.pos == pos)
-    assert_buttonlike_rules(off_call.rules)
-    assert(#adapter_capture.rules_nodes == 4)
-    assert(adapter_capture.rules_nodes[1].name == "node_on")
-    assert(adapter_capture.rules_nodes[2].name == "node_effector")
-    assert(adapter_capture.rules_nodes[3].name == "receptor_on_node")
-    assert(adapter_capture.rules_nodes[4].name == "receptor_off_node")
+    assert_default_rules(off_call.rules)
+    assert(#adapter_capture.rules_nodes == 0,
+        "full-cube blocks must prefer rules.default over buttonlike_get")
 end)
+
+-- Fallback uses buttonlike_get when rules.default is absent
+local fallback_capture = {}
+with_global_mesecon(make_mesecon(fallback_capture, {default = false}), function()
+    local adapter = Mesecons.detect(make_core())
+    assert(adapter ~= nil)
+    local receptor_fields = adapter.receptor_fields("on")
+    assert_buttonlike_rules(receptor_fields.receptor.rules({name = "node_on"}))
+    local effector_fields = adapter.effector_fields(function() end, function() end)
+    assert_buttonlike_rules(effector_fields.effector.rules({name = "node_effector"}))
+    local pos = {x = 2, y = 3, z = 4}
+    adapter.receptor_on(pos, {name = "receptor_on_node"})
+    adapter.receptor_off(pos, {name = "receptor_off_node"})
+    assert_buttonlike_rules(fallback_capture.receptor_on_calls[1].rules)
+    assert_buttonlike_rules(fallback_capture.receptor_off_calls[1].rules)
+    assert(#fallback_capture.rules_nodes == 4)
+    assert(fallback_capture.rules_nodes[1].name == "node_on")
+    assert(fallback_capture.rules_nodes[2].name == "node_effector")
+    assert(fallback_capture.rules_nodes[3].name == "receptor_on_node")
+    assert(fallback_capture.rules_nodes[4].name == "receptor_off_node")
+end)
+
+-- Failed external mesecon calls are guarded with warning logs
+local guard_core = make_core()
+local failing_mesecon = make_mesecon({})
+failing_mesecon.receptor_on = function() error("receptor_on boom") end
+failing_mesecon.receptor_off = function() error("receptor_off boom") end
+with_global_mesecon(failing_mesecon, function()
+    local adapter = Mesecons.detect(guard_core)
+    assert(adapter ~= nil)
+    local ok_on, result_on = pcall(adapter.receptor_on, {x = 1, y = 2, z = 3}, {name = "lever"})
+    assert(ok_on, "adapter receptor_on must not throw")
+    assert(result_on == false)
+    local ok_off, result_off = pcall(adapter.receptor_off, {x = 1, y = 2, z = 3}, {name = "lever"})
+    assert(ok_off, "adapter receptor_off must not throw")
+    assert(result_off == false)
+end)
+assert(warning_count(guard_core, "receptor_on boom") >= 1,
+    "receptor_on failure must log warning")
+assert(warning_count(guard_core, "receptor_off boom") >= 1,
+    "receptor_off failure must log warning")
+
+local buttonlike_error_core = make_core()
+local bad_buttonlike = make_mesecon({}, {default = false})
+bad_buttonlike.rules.buttonlike_get = function() error("buttonlike boom") end
+with_global_mesecon(bad_buttonlike, function()
+    local adapter = Mesecons.detect(buttonlike_error_core)
+    assert(adapter ~= nil)
+    local ok_call, result_call = pcall(
+        adapter.receptor_on, {x = 1, y = 2, z = 3}, {name = "lever"}
+    )
+    assert(ok_call and result_call == false, "buttonlike_get error must be guarded")
+    local ok_rules, rules = pcall(adapter.receptor_fields("on").receptor.rules, {name = "lever"})
+    assert(ok_rules and rules == nil, "buttonlike_get rules error must be guarded")
+end)
+assert(warning_count(buttonlike_error_core, "buttonlike boom") >= 1,
+    "buttonlike_get failure must log warning")
 
 -- Node definitions and in-game hooks with adapter present
 local capture = {}
@@ -263,7 +362,7 @@ with_global_mesecon(mesecon_stub, function()
             name .. " receptor state mismatch")
         assert(type(def.mesecons.receptor.rules) == "function",
             name .. " receptor rules must be function")
-        assert_buttonlike_rules(def.mesecons.receptor.rules({name = name}))
+        assert_default_rules(def.mesecons.receptor.rules({name = name}))
     end
 
     for _, name in ipairs(EFFECTOR_NAMES) do
@@ -277,7 +376,7 @@ with_global_mesecon(mesecon_stub, function()
             name .. " effector action_on must be function")
         assert(type(def.mesecons.effector.action_off) == "function",
             name .. " effector action_off must be function")
-        assert_buttonlike_rules(def.mesecons.effector.rules({name = name}))
+        assert_default_rules(def.mesecons.effector.rules({name = name}))
     end
 
     -- Lever right-click and action call receptor_on/receptor_off with new node
@@ -294,9 +393,9 @@ with_global_mesecon(mesecon_stub, function()
     local on_call = capture.receptor_on_calls[#capture.receptor_on_calls]
     assert(on_call.pos.x == lever_pos.x and on_call.pos.y == lever_pos.y
         and on_call.pos.z == lever_pos.z)
-    assert_buttonlike_rules(on_call.rules)
-    assert(capture.rules_nodes[#capture.rules_nodes].name == "luantibridge:lever_on",
-        "lever receptor_on must use new node")
+    assert_default_rules(on_call.rules)
+    assert(#capture.rules_nodes == 0,
+        "default-rules mode must not query buttonlike_get")
 
     lever_def.on_rightclick(lever_pos, core.get_node_or_nil(lever_pos), nil, itemstack, nil)
     assert(node_name(core, lever_pos) == "luantibridge:lever_off")
@@ -304,9 +403,7 @@ with_global_mesecon(mesecon_stub, function()
     local off_call = capture.receptor_off_calls[#capture.receptor_off_calls]
     assert(off_call.pos.x == lever_pos.x and off_call.pos.y == lever_pos.y
         and off_call.pos.z == lever_pos.z)
-    assert_buttonlike_rules(off_call.rules)
-    assert(capture.rules_nodes[#capture.rules_nodes].name == "luantibridge:lever_off",
-        "lever receptor_off must use new node")
+    assert_default_rules(off_call.rules)
 
     -- Lever command path also triggers receptor hooks
     on_before = #capture.receptor_on_calls
@@ -334,18 +431,14 @@ with_global_mesecon(mesecon_stub, function()
         "button press must call receptor_on")
     assert(#capture.receptor_off_calls == off_before, "button press must not call receptor_off")
     local button_on_call = capture.receptor_on_calls[#capture.receptor_on_calls]
-    assert_buttonlike_rules(button_on_call.rules)
-    assert(capture.rules_nodes[#capture.rules_nodes].name == "luantibridge:button_on",
-        "button receptor_on must use button_on node")
+    assert_default_rules(button_on_call.rules)
 
     core.jobs[#core.jobs].fn()
     assert(node_name(core, button_pos) == "luantibridge:button_off")
     assert(#capture.receptor_off_calls == off_before + 1,
         "button timer must call receptor_off")
     local button_off_call = capture.receptor_off_calls[#capture.receptor_off_calls]
-    assert_buttonlike_rules(button_off_call.rules)
-    assert(capture.rules_nodes[#capture.rules_nodes].name == "luantibridge:button_off",
-        "button receptor_off must use button_off node")
+    assert_default_rules(button_off_call.rules)
 
     -- LBM reset of stuck button_on calls receptor_off after swap
     local lbm_pos = {x = 4, y = 64, z = 9}
@@ -357,8 +450,6 @@ with_global_mesecon(mesecon_stub, function()
     assert(node_name(core, lbm_pos) == "luantibridge:button_off")
     assert(#capture.receptor_off_calls == off_before + 1,
         "LBM button reset must call receptor_off")
-    assert(capture.rules_nodes[#capture.rules_nodes].name == "luantibridge:button_off",
-        "LBM receptor_off must use button_off node")
 
     -- Effector callbacks switch lamp/blinds and update controls/store without receptor calls
     local ecore, estore, econtrols, eblocks = make_world(adapter)

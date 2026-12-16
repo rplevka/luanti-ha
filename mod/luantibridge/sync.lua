@@ -38,7 +38,7 @@ function M.new(core, api, controls, options)
         acks = {},
         seen = {},
         seen_order = {},
-        blocked_logged = false,
+        logged_error = nil,
     }, Sync)
     return self
 end
@@ -117,17 +117,22 @@ function Sync:_on_response(data, err)
     end
     if err == nil then
         self.backoff = 2
-        self.blocked_logged = false
+        self.logged_error = nil
         self.acks = {}
         self:_process_commands(data)
         self:_schedule(self.interval)
-    elseif err == "world_blocked" then
-        if not self.blocked_logged then
-            self.core.log("warning", "[luantibridge] sync rejected: world_blocked; retrying with backoff.")
-            self.blocked_logged = true
-        end
-        self:_schedule_backoff()
     else
+        local reason = tostring(err)
+        if self.logged_error ~= reason then
+            local message = "[luantibridge] sync failed: " .. reason .. "; retrying with backoff."
+            if reason == "world_blocked" then
+                message = "[luantibridge] sync rejected: world_blocked; retrying with backoff."
+            end
+            if type(self.core.log) == "function" then
+                pcall(self.core.log, "warning", message)
+            end
+            self.logged_error = reason
+        end
         self:_schedule_backoff()
     end
 end
@@ -136,7 +141,13 @@ function Sync:build_payload()
     local time_of_day = 0
     local time_ok, raw_time = pcall(self.core.get_timeofday)
     if time_ok and finite_number(raw_time) then
-        time_of_day = raw_time
+        local wrapped = raw_time - math.floor(raw_time)
+        if finite_number(wrapped) and wrapped >= 0 and wrapped < 1 then
+            if wrapped == 0 then
+                wrapped = 0
+            end
+            time_of_day = wrapped
+        end
     end
 
     local players = {}
@@ -203,11 +214,8 @@ function Sync:run_once()
         self:_on_response(data, err)
     end
     self.in_flight = true
-    local ok, call_err = pcall(self.api.sync, self.api, self.world_uuid, payload, callback)
+    local ok = pcall(self.api.sync, self.api, self.world_uuid, payload, callback)
     if not ok and not handled then
-        if self.core.log then
-            self.core.log("warning", "[luantibridge] sync request failed: " .. tostring(call_err))
-        end
         callback(nil, "network")
     end
     return true

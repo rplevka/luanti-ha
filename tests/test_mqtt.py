@@ -25,6 +25,8 @@ class FakeClient:
         self.on_message = None
         self.publish_rc = 0
         self.publish_error = None
+        self.subscribe_result = (0, 1)
+        self.subscribe_error = None
 
     def username_pw_set(self, username, password=None):
         self.username = username
@@ -53,6 +55,9 @@ class FakeClient:
 
     def subscribe(self, topic, qos=0):
         self.subscriptions.append((topic, qos))
+        if self.subscribe_error is not None:
+            raise self.subscribe_error
+        return self.subscribe_result
 
     def publish(self, topic, payload, qos=0, retain=False):
         self.published.append((topic, payload, qos, retain))
@@ -402,3 +407,47 @@ def test_stop_safe_when_disconnect_raises(manager, fake_client):
     manager.stop()
     assert manager.publish("t", "p") is False
     assert manager._client is None
+
+
+def test_subscribe_return_code_failure_is_logged_without_service_connect(
+    manager, fake_client, spy_service, caplog
+):
+    fake_client.subscribe_result = (4, None)
+    manager.start()
+    fake_client.on_connect(fake_client, None, None, 0, None)
+
+    assert fake_client.subscriptions == [
+        ("luanti-bridge/worlds/+/controls/+/set", 1),
+    ]
+    assert spy_service.connects == []
+    assert caplog.records
+
+
+def test_start_setup_exception_clears_client_and_allows_retry(spy_service):
+    created = []
+
+    class BrokenClient(FakeClient):
+        fail = True
+
+        def connect_async(self, host, port, keepalive=60):
+            if self.fail:
+                raise RuntimeError("connect setup boom")
+            super().connect_async(host, port, keepalive=keepalive)
+
+    def factory(client_id):
+        client = BrokenClient(client_id)
+        client.fail = len(created) == 0
+        created.append(client)
+        return client
+
+    plain_settings = Settings.from_env({"BRIDGE_TOKEN": "b", "ADMIN_TOKEN": "a"})
+    manager = MqttManager(plain_settings, spy_service, client_factory=factory)
+
+    with pytest.raises(RuntimeError):
+        manager.start()
+    assert manager._client is None
+
+    manager.start()
+    assert len(created) == 2
+    assert manager._client is created[1]
+    assert created[1].loop_started == 1

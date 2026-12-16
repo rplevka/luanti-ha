@@ -9,17 +9,25 @@ OUTPUT_DIR = ROOT / "mod" / "luantibridge" / "textures"
 SIZE = 16
 
 
+def rgba(color):
+    if len(color) == 4:
+        return tuple(color)
+    return (color[0], color[1], color[2], 255)
+
+
 def blank(color):
-    return [[color for _ in range(SIZE)] for _ in range(SIZE)]
+    return [[rgba(color) for _ in range(SIZE)] for _ in range(SIZE)]
 
 
 def fill_rect(pixels, left, top, width, height, color):
+    color = rgba(color)
     for y in range(top, min(top + height, SIZE)):
         for x in range(left, min(left + width, SIZE)):
             pixels[y][x] = color
 
 
 def put_pixel(pixels, x, y, color):
+    color = rgba(color)
     if 0 <= x < SIZE and 0 <= y < SIZE:
         pixels[y][x] = color
 
@@ -68,21 +76,19 @@ def lamp_texture(on):
 
 
 def blinds_texture(open_state):
+    if open_state:
+        pixels = blank((0, 0, 0, 0))
+        frame(pixels, (86, 90, 100, 255))
+        fill_rect(pixels, 2, 2, 12, 3, (70, 76, 88, 255))
+        fill_rect(pixels, 2, 11, 12, 3, (70, 76, 88, 255))
+        return pixels
     pixels = blank((58, 62, 70))
     frame(pixels, (86, 90, 100))
-    if open_state:
-        fill_rect(pixels, 2, 2, 12, 12, (150, 210, 250))
-        fill_rect(pixels, 2, 2, 12, 3, (70, 76, 88))
-        fill_rect(pixels, 2, 11, 12, 3, (70, 76, 88))
-        fill_rect(pixels, 2, 5, 12, 1, (210, 230, 245))
-        fill_rect(pixels, 2, 10, 12, 1, (110, 140, 170))
-        fill_rect(pixels, 7, 5, 2, 6, (230, 245, 255))
-    else:
-        for y in range(2, 14):
-            slat = (122, 136, 156) if (y - 2) % 3 == 0 else (76, 86, 104)
-            if (y - 2) % 3 == 2:
-                slat = (46, 52, 64)
-            fill_rect(pixels, 2, y, 12, 1, slat)
+    for y in range(2, 14):
+        slat = (122, 136, 156) if (y - 2) % 3 == 0 else (76, 86, 104)
+        if (y - 2) % 3 == 2:
+            slat = (46, 52, 64)
+        fill_rect(pixels, 2, y, 12, 1, slat)
     return pixels
 
 
@@ -129,9 +135,14 @@ def write_png(path, pixels):
     raw = bytearray()
     for row in pixels:
         raw.append(0)
-        for red, green, blue in row:
-            raw.extend((red, green, blue))
-    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0)
+        for pixel in row:
+            if len(pixel) == 4:
+                red, green, blue, alpha = pixel
+            else:
+                red, green, blue = pixel
+                alpha = 255
+            raw.extend((red, green, blue, alpha))
+    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)
     payload = (
         b"\x89PNG\r\n\x1a\n"
         + png_chunk(b"IHDR", header)
@@ -144,8 +155,8 @@ def write_png(path, pixels):
 
 def main():
     textures = {
-        "lever_off": lever_texture((20, 190, 90)),
-        "lever_on": lever_texture((235, 65, 55)),
+        "lever_off": lever_texture((235, 65, 55)),
+        "lever_on": lever_texture((20, 190, 90)),
         "lamp_off": lamp_texture(False),
         "lamp_on": lamp_texture(True),
         "blinds_closed": blinds_texture(False),

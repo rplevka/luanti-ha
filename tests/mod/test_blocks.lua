@@ -68,6 +68,10 @@ local function make_core()
     core.register_lbm = function(def)
         core.lbms[def.name] = def
     end
+    core.globalsteps = {}
+    core.register_globalstep = function(fn)
+        core.globalsteps[#core.globalsteps + 1] = fn
+    end
     core.item_place_calls = {}
     core.item_place = function(itemstack, placer, pointed_thing)
         core.item_place_calls[#core.item_place_calls + 1] = {
@@ -161,6 +165,8 @@ local tile_names = {
 }
 for _, name in ipairs(ALL_NAMES) do
     local def = core.registered_nodes[name]
+    assert(type(def.groups) == "table" and def.groups.dig_immediate == 2,
+        name .. " must be diggable with dig_immediate = 2")
     if resting[name] then
         assert(type(def.groups) ~= "table" or def.groups.not_in_creative_inventory == nil
             or def.groups.not_in_creative_inventory == 0, name .. " must not be hidden")
@@ -177,8 +183,15 @@ for _, name in ipairs(ALL_NAMES) do
 end
 assert(core.registered_nodes["luantibridge:lamp_on"].light_source == 14)
 assert(core.registered_nodes["luantibridge:lamp_off"].light_source ~= 14)
-assert(core.registered_nodes["luantibridge:blinds_open"].light_propagates == true)
-assert(core.registered_nodes["luantibridge:blinds_closed"].light_propagates ~= true)
+local blinds_open_def = core.registered_nodes["luantibridge:blinds_open"]
+local blinds_closed_def = core.registered_nodes["luantibridge:blinds_closed"]
+assert(blinds_open_def.drawtype == "glasslike", "open blinds must use glasslike drawtype")
+assert(blinds_open_def.paramtype == "light", "open blinds must use lighting paramtype")
+assert(blinds_open_def.sunlight_propagates == true, "open blinds must propagate sunlight")
+assert(blinds_open_def.use_texture_alpha == "clip", "open blinds must use clipped alpha texture")
+assert(blinds_open_def.light_propagates == nil, "Lua-only light_propagates must not be used")
+assert(blinds_closed_def.drawtype == "normal", "closed blinds must stay opaque-normal")
+assert(blinds_closed_def.sunlight_propagates ~= true, "closed blinds must block sunlight")
 
 -- Block ID encoding including negative coordinates
 assert(blocks.block_id({x = -10, y = 64, z = -3}) == "b_m10_64_m3")
@@ -476,3 +489,53 @@ local lbm_button_entry = find_entry(rcontrols2:snapshot(), "b_11_64_9")
 assert(lbm_button_entry ~= nil and lbm_button_entry.kind == "button" and lbm_button_entry.state == nil)
 local lbm_button_store = rstore:get_blocks()["b_11_64_9"]
 assert(lbm_button_store ~= nil and lbm_button_store.kind == "button" and lbm_button_store.state == false)
+
+
+-- Sweep prunes stored blocks missing from loaded chunks, but keeps unloaded, ignore, and live nodes
+local sc, ss, sctrl, sblocks = make_world()
+local placed_stale = {x = 30, y = 64, z = 5}
+sc.set_node(placed_stale, {name = "luantibridge:lever_off", param2 = 0})
+sc.registered_nodes["luantibridge:lever_off"].after_place_node(placed_stale, nil, nil, nil)
+local placed_replaced = {x = 31, y = 64, z = 5}
+sc.set_node(placed_replaced, {name = "luantibridge:lamp_off", param2 = 0})
+sc.registered_nodes["luantibridge:lamp_off"].after_place_node(placed_replaced, nil, nil, nil)
+local placed_unloaded = {x = 32, y = 64, z = 5}
+sc.set_node(placed_unloaded, {name = "luantibridge:lever_on", param2 = 0})
+sc.registered_nodes["luantibridge:lever_on"].after_place_node(placed_unloaded, nil, nil, nil)
+local placed_ignore = {x = 33, y = 64, z = 5}
+sc.set_node(placed_ignore, {name = "luantibridge:lamp_on", param2 = 0})
+sc.registered_nodes["luantibridge:lamp_on"].after_place_node(placed_ignore, nil, nil, nil)
+local placed_live = {x = 34, y = 64, z = 5}
+sc.set_node(placed_live, {name = "luantibridge:lever_on", param2 = 0})
+sc.registered_nodes["luantibridge:lever_on"].after_place_node(placed_live, nil, nil, nil)
+
+sc.set_node(placed_stale, {name = "air", param2 = 0})
+sc.set_node(placed_replaced, {name = "other:block", param2 = 0})
+sc.nodes[pos_key(placed_unloaded)] = nil
+sc.set_node(placed_ignore, {name = "ignore", param2 = 0})
+
+assert(type(sblocks.sweep_loaded_blocks) == "function", "blocks must expose loaded-block sweep")
+assert(sblocks:sweep_loaded_blocks() == 2, "sweep must prune only two loaded missing blocks")
+assert(find_entry(sctrl:snapshot(), "b_30_64_5") == nil, "air-replaced block must be unregistered")
+assert(ss:get_blocks()["b_30_64_5"] == nil, "air-replaced block must be removed from storage")
+assert(find_entry(sctrl:snapshot(), "b_31_64_5") == nil, "node-replaced block must be unregistered")
+assert(ss:get_blocks()["b_31_64_5"] == nil, "node-replaced block must be removed from storage")
+assert(find_entry(sctrl:snapshot(), "b_32_64_5") ~= nil, "unloaded chunk block must stay registered")
+assert(ss:get_blocks()["b_32_64_5"] ~= nil, "unloaded chunk block must stay stored")
+assert(find_entry(sctrl:snapshot(), "b_33_64_5") ~= nil, "ignore node block must stay registered")
+assert(ss:get_blocks()["b_33_64_5"] ~= nil, "ignore node block must stay stored")
+assert(find_entry(sctrl:snapshot(), "b_34_64_5") ~= nil, "live bridge block must stay registered")
+assert(ss:get_blocks()["b_34_64_5"] ~= nil, "live bridge block must stay stored")
+
+-- Periodic globalstep runs the sweep after the throttling interval
+assert(#sc.globalsteps >= 1, "blocks must register a globalstep sweep")
+local tick_stale = {x = 35, y = 64, z = 5}
+sc.set_node(tick_stale, {name = "luantibridge:lamp_off", param2 = 0})
+sc.registered_nodes["luantibridge:lamp_off"].after_place_node(tick_stale, nil, nil, nil)
+sc.set_node(tick_stale, {name = "air", param2 = 0})
+for _, step in ipairs(sc.globalsteps) do
+    step(0)
+    step(100)
+end
+assert(find_entry(sctrl:snapshot(), "b_35_64_5") == nil, "periodic sweep must prune stale control")
+assert(ss:get_blocks()["b_35_64_5"] == nil, "periodic sweep must prune stale store entry")

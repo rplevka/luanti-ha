@@ -582,3 +582,63 @@ def test_world_views_fields_ordering_and_missing_operations(
     )
     with pytest.raises(FrozenInstanceError):
         view.online = False
+
+
+def test_failed_control_state_publish_is_retried_without_state_change(
+    service, publisher, settings, sample_request
+):
+    publisher.connected = False
+    service.sync_world(WORLD_ID, sample_request, now=100)
+    assert publisher.messages == []
+
+    publisher.connected = True
+    publisher.clear()
+    service.sync_world(WORLD_ID, sample_request, now=110)
+    messages = publisher_map(publisher)
+    expected = {
+        control_state_topic(settings, WORLD_ID, LEVER_ID): "ON",
+        control_state_topic(settings, WORLD_ID, LAMP_ID): "OFF",
+        control_state_topic(settings, WORLD_ID, BLINDS_ID): "open",
+        control_state_topic(settings, WORLD_ID, SWITCH_ID): "OFF",
+    }
+    for topic, value in expected.items():
+        assert messages[topic] == (value, True), f"state retry missing for {topic}"
+
+    publisher.clear()
+    service.sync_world(WORLD_ID, sample_request, now=120)
+    touched = {topic for topic, _, _ in publisher.messages}
+    for topic in expected:
+        assert topic not in touched, f"unchanged published state republished: {topic}"
+
+
+def test_successful_live_republish_removes_pending_clear_tombstone(
+    service, db, publisher, settings, sample_request
+):
+    lever = sample_request.controls[0]
+    lever_request = _request_with_controls(sample_request, [lever])
+    empty_request = _request_with_controls(sample_request, [])
+    service.sync_world(WORLD_ID, lever_request, now=100)
+    lever_state = control_state_topic(settings, WORLD_ID, LEVER_ID)
+    lever_discovery = discovery_topic(settings, "switch", WORLD_ID, LEVER_ID)
+
+    publisher.connected = False
+    service.sync_world(WORLD_ID, empty_request, now=101)
+    with db.read() as conn:
+        assert set(list_pending_clears(conn)) == {lever_state, lever_discovery}
+
+    publisher.connected = True
+    publisher.clear()
+    service.sync_world(WORLD_ID, lever_request, now=102)
+    with db.read() as conn:
+        assert list_pending_clears(conn) == []
+    live = publisher_map(publisher)
+    assert live[lever_state] == ("ON", True)
+    assert live[lever_discovery][0] != ""
+
+    publisher.clear()
+    service.on_mqtt_connect()
+    assert not [
+        message
+        for message in publisher.messages
+        if message[0] in {lever_state, lever_discovery} and message[1] == ""
+    ], "reconnect must not clear live republished topics"
