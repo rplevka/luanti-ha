@@ -37,6 +37,7 @@ end
 
 local Store = load_module("store.lua")
 local Controls = load_module("controls.lua")
+local Blocks = load_module("blocks.lua")
 local Api = load_module("api.lua")
 local Sync = load_module("sync.lua")
 
@@ -53,7 +54,7 @@ end
 
 local store = Store.new(core)
 local controls = Controls.new(core)
--- blocks are loaded here in a later task
+local blocks = Blocks.new(core, controls, store, modpath, nil)
 
 local public = rawget(_G, "luantibridge")
 if type(public) ~= "table" then
