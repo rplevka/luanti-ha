@@ -314,6 +314,8 @@ load order. Rules:
    folder (or its renamed display name).
 3. Open the device in Home Assistant. Fixed entities are:
    - **Time of day** sensor in minutes with clock and fraction attributes;
+   - **Sun elevation** sensor in degrees, calculated from Luanti's sky model
+     (default `shadow_sky_body_orbit_tilt = 0`, peaks at 90° at midday);
    - **Players online** sensor with the player list and health attributes;
    - **Playing** binary sensor, on when at least one player is connected;
    - **Lowest health** sensor, or unknown when nobody is online.

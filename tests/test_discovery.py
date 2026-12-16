@@ -3,7 +3,7 @@ from luanti_bridge.config import Settings
 from luanti_bridge.discovery import (
     control_discovery_messages, control_set_topic, control_state_topic,
     control_state_value, discovery_topic, fixed_discovery_messages,
-    normalize_world_state, status_topic, world_availability_topic,
+    normalize_world_state, status_topic, sun_elevation, world_availability_topic,
     world_state_json, world_state_topic,
 )
 from luanti_bridge.models import SyncRequest
@@ -38,6 +38,7 @@ def test_normalize_world_state_clock_and_empty_players():
     state = normalize_world_state(req, 999)
     assert state["time_of_day"] == 612 and state["clock"] == "10:12"
     assert state["time_of_day_fraction"] == 0.425
+    assert state["sun_elevation"] == round(sun_elevation(0.425), 1)
     assert state["players_online"] == 2 and state["playing"] is True
     assert state["lowest_health"] == 12 and state["updated_at"] == 999
     empty = normalize_world_state(req.model_copy(update={"players": []}), 1000)
@@ -54,6 +55,7 @@ def test_fixed_discovery_exact_fields():
     msgs = fixed_discovery_messages(s, w)
     assert set(msgs) == {
         "homeassistant/sensor/luanti_world_u1/time_of_day/config",
+        "homeassistant/sensor/luanti_world_u1/sun_elevation/config",
         "homeassistant/sensor/luanti_world_u1/players_online/config",
         "homeassistant/binary_sensor/luanti_world_u1/playing/config",
         "homeassistant/sensor/luanti_world_u1/lowest_health/config",
@@ -76,6 +78,14 @@ def test_fixed_discovery_exact_fields():
     ]
     assert time["availability_mode"] == "all"
     assert "json_attributes_topic" in time and "clock" in time["json_attributes_template"]
+    sun = json.loads(msgs["homeassistant/sensor/luanti_world_u1/sun_elevation/config"])
+    assert sun["name"] == "Sun elevation"
+    assert sun["state_topic"] == "luanti-bridge/worlds/u1/state"
+    assert sun["value_template"] == "{{ value_json.sun_elevation }}"
+    assert sun["unit_of_measurement"] == "°"
+    assert sun["state_class"] == "measurement"
+    assert sun["icon"] == "mdi:white-balance-sunny"
+    assert sun["unique_id"] == "luanti_world_u1_sun_elevation"
     players = json.loads(msgs["homeassistant/sensor/luanti_world_u1/players_online/config"])
     assert players["value_template"] == "{{ value_json.players_online }}"
     assert "players" in players["json_attributes_template"]
@@ -84,6 +94,16 @@ def test_fixed_discovery_exact_fields():
     health = json.loads(msgs["homeassistant/sensor/luanti_world_u1/lowest_health/config"])
     assert health["value_template"] == "{{ value_json.lowest_health if value_json.lowest_health is not none else 'unknown' }}"
     assert health["icon"] == "mdi:heart-outline"
+
+
+def test_sun_elevation_formula():
+    assert round(sun_elevation(0.0), 1) == -90.0
+    assert round(sun_elevation(0.2075), 1) == 0.0
+    assert round(sun_elevation(0.5), 1) == 90.0
+    assert round(sun_elevation(0.7925), 1) == 0.0
+    assert round(sun_elevation(0.25), 1) == 13.1
+    assert round(sun_elevation(0.75), 1) == 13.1
+    assert round(sun_elevation(0.5, 30.0), 1) == 60.0
 
 
 def test_control_discovery_all_kinds_and_no_button_state_topic():

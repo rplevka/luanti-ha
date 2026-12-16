@@ -1,8 +1,31 @@
 import json
+import math
 
 from luanti_bridge.config import Settings
 from luanti_bridge.models import SyncRequest
 from luanti_bridge.registry import ControlRecord, WorldRecord
+
+_NIGHT_LENGTH = 0.415
+_DEFAULT_ORBIT_TILT_DEGREES = 0.0
+
+
+def sun_elevation(time_of_day: float, orbit_tilt_degrees: float = _DEFAULT_ORBIT_TILT_DEGREES) -> float:
+    """Return Luanti sun elevation in degrees for a raw time_of_day value.
+
+    Luanti compresses night in getWickedTimeOfDay(): daylight spans
+    0.2075..0.7925 of the raw day cycle. With the default
+    shadow_sky_body_orbit_tilt (0), the sun reaches 90 degrees at noon.
+    """
+    half_night = _NIGHT_LENGTH / 2.0
+    if half_night < time_of_day < 1.0 - half_night:
+        wicked = (time_of_day - half_night) / (1.0 - _NIGHT_LENGTH) * 0.5 + 0.25
+    elif time_of_day <= 0.5:
+        wicked = time_of_day / half_night * 0.25
+    else:
+        wicked = 1.0 - (1.0 - time_of_day) / half_night * 0.25
+    angle = math.radians(wicked * 360.0 - 90.0)
+    vertical = math.sin(angle) * math.cos(math.radians(orbit_tilt_degrees))
+    return math.degrees(math.asin(max(-1.0, min(1.0, vertical))))
 
 
 def status_topic(settings: Settings) -> str:
@@ -36,6 +59,7 @@ def normalize_world_state(payload: SyncRequest, now: int) -> dict:
         "time_of_day": minutes,
         "time_of_day_fraction": payload.time_of_day,
         "clock": f"{minutes // 60:02d}:{minutes % 60:02d}",
+        "sun_elevation": round(sun_elevation(payload.time_of_day), 1),
         "players": players,
         "players_online": len(players),
         "playing": len(players) > 0,
@@ -110,6 +134,18 @@ def fixed_discovery_messages(settings: Settings, world: WorldRecord) -> dict[str
                     "{{ {'clock': value_json.clock, "
                     "'time_of_day_fraction': value_json.time_of_day_fraction} | tojson }}"
                 ),
+            },
+        ),
+        (
+            "sensor",
+            "sun_elevation",
+            {
+                "name": "Sun elevation",
+                "state_topic": state_topic,
+                "value_template": "{{ value_json.sun_elevation }}",
+                "unit_of_measurement": "°",
+                "state_class": "measurement",
+                "icon": "mdi:white-balance-sunny",
             },
         ),
         (
