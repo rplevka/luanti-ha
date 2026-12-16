@@ -141,6 +141,24 @@ local degraded = bad_telemetry_sync:build_payload()
 assert(degraded.time_of_day == 0)
 assert(type(degraded.players) == "table" and #degraded.players == 0)
 
+-- Payload caps players at 64, preserving the first 64 valid players
+local cap_core = new_core()
+local cap_players = {}
+for i = 1, 70 do
+    local player = {name = "player" .. i, hp = i}
+    function player:get_name() return self.name end
+    function player:get_hp() return self.hp end
+    cap_players[#cap_players + 1] = player
+end
+cap_core.get_connected_players = function() return cap_players end
+local cap_sync = make_sync(cap_core, new_api(), new_controls())
+local cap_payload = cap_sync:build_payload()
+assert(#cap_payload.players == 64, "payload must cap players at 64, got " .. tostring(#cap_payload.players))
+for i = 1, 64 do
+    assert(cap_payload.players[i].name == "player" .. i)
+    assert(cap_payload.players[i].hp == i)
+end
+
 -- Start schedules first tick; single flight; success schedules interval
 local core = new_core()
 local api = new_api()

@@ -2,6 +2,8 @@
 
 local M = {}
 
+local MAX_PLAYERS = 64
+
 local Sync = {}
 Sync.__index = Sync
 
@@ -141,6 +143,9 @@ function Sync:build_payload()
     local players_ok, player_list = pcall(self.core.get_connected_players)
     if players_ok and type(player_list) == "table" then
         for _, player in ipairs(player_list) do
+            if #players >= MAX_PLAYERS then
+                break
+            end
             local name_ok, name = pcall(function()
                 return player:get_name()
             end)
