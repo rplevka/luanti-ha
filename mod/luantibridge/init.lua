@@ -42,6 +42,13 @@ local Mesecons = load_module("mesecons.lua")
 local Api = load_module("api.lua")
 local Sync = load_module("sync.lua")
 
+-- Must be called directly from the mod's main file scope, not through pcall or
+-- a helper function. Luanti inspects the Lua call stack to authorize the mod.
+local http = nil
+if type(core.request_http_api) == "function" then
+    http = core.request_http_api()
+end
+
 local function setting(name, default)
     local value = nil
     if core.settings ~= nil and type(core.settings.get) == "function" then
@@ -77,13 +84,6 @@ local token = setting("luantibridge.token", "")
 if service_url == "" or token == "" then
     core.log("error", "[luantibridge] luantibridge.url and luantibridge.token are required.")
 else
-    local http = nil
-    if type(core.request_http_api) == "function" then
-        local ok, result = pcall(core.request_http_api)
-        if ok then
-            http = result
-        end
-    end
     if http == nil then
         core.log("error", "[luantibridge] HTTP API unavailable; add luantibridge to secure.http_mods to enable bridge sync.")
     else
@@ -115,7 +115,7 @@ else
             world_uuid = store:get_uuid(),
             session_id = Store.make_uuid(core),
             world_name = world_name,
-            mod_version = "0.1.0",
+            mod_version = "0.1.1",
             interval = interval,
         })
         sync:start()

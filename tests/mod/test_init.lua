@@ -225,3 +225,23 @@ assert(payload_world_name("/tmp/" .. string.rep("a", 70)) == string.rep("a", 64)
     "long world folder name must be clamped to 64 characters")
 assert(payload_world_name("/tmp/" .. string.rep("b", 64)) == string.rep("b", 64),
     "64-character world folder name must be preserved")
+
+-- HTTP API authorization requires a direct call from the mod's main file scope.
+local scope_capture = {requests = {}}
+local scope_core = make_core({
+    ["luantibridge.url"] = "http://bridge:8080",
+    ["luantibridge.token"] = "secret",
+}, make_http(scope_capture))
+local seen_what = nil
+scope_core.request_http_api = function()
+    local info = debug.getinfo(2, "S")
+    seen_what = info and info.what or "nil"
+    if seen_what ~= "main" then
+        return nil
+    end
+    return scope_core.http
+end
+load_init(scope_core)
+assert(seen_what == "main", "request_http_api must be called directly from main scope")
+assert(#scope_core.jobs == 1, "main-scope HTTP API must allow sync to start")
+assert(not has_log(scope_core, "secure.http_mods"))
