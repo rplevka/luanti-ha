@@ -50,6 +50,7 @@ class Database:
             conn.execute("PRAGMA foreign_keys = ON")
             if self._path != ":memory:":
                 conn.execute("PRAGMA journal_mode = WAL")
+                conn.execute("PRAGMA synchronous = NORMAL")
             self._conn = conn
         return self._conn
 

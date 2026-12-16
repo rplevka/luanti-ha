@@ -182,13 +182,18 @@ assert(first_delay({
 assert(first_delay({
     ["luantibridge.url"] = base["luantibridge.url"],
     ["luantibridge.token"] = base["luantibridge.token"],
+    ["luantibridge.interval"] = "0.5",
+}) == 0.5, "sub-second interval must be accepted")
+assert(first_delay({
+    ["luantibridge.url"] = base["luantibridge.url"],
+    ["luantibridge.token"] = base["luantibridge.token"],
     ["luantibridge.interval"] = "10",
 }) == 10)
 assert(first_delay({
     ["luantibridge.url"] = base["luantibridge.url"],
     ["luantibridge.token"] = base["luantibridge.token"],
     ["luantibridge.interval"] = "0",
-}) == 1, "below-range interval must clamp to 1")
+}) == 0.25, "below-range interval must clamp to 0.25")
 assert(first_delay({
     ["luantibridge.url"] = base["luantibridge.url"],
     ["luantibridge.token"] = base["luantibridge.token"],

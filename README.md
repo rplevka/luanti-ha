@@ -19,7 +19,8 @@ The project has three moving parts and one external dependency:
 - **Home Assistant**: uses only the built-in MQTT integration. No custom
   component or HACS install is needed.
 
-Command latency is normally about one sync interval (2 seconds by default).
+Command latency is normally about one sync interval (2 seconds by default;
+0.5 seconds is supported for faster switch response).
 Gameplay is unaffected when the bridge is down or slow: blocks toggle locally
 on right-click, and the mod retries with bounded backoff.
 
@@ -36,8 +37,9 @@ on right-click, and the mod retries with bounded backoff.
 
 Limits in v1: one world sync payload accepts at most 64 players and 128
 controls per world (bridge blocks plus virtual switches combined). Control
-labels are 1 to 80 characters. The mod sync interval is 1 to 10 seconds,
-default 2 seconds.
+labels are 1 to 80 characters. The mod sync interval is 0.25 to 10 seconds,
+default 2 seconds. Values below 0.5 seconds increase HTTP, MQTT, and Home
+Assistant recorder load; 0.5 seconds is the recommended fast setting.
 
 ## MQTT broker
 
@@ -173,8 +175,8 @@ luantibridge.interval = 2
 - `luantibridge.url` is the base URL of the bridge service reachable from
   the Luanti server. Use HTTPS when requests cross an untrusted network.
 - `luantibridge.token` must match the bridge service's `BRIDGE_TOKEN`.
-- `luantibridge.interval` is seconds between syncs, allowed range 1 to 10,
-  default 2.
+- `luantibridge.interval` is seconds between syncs, allowed range 0.25 to 10,
+  default 2 (`0.5` for faster response).
 - `secure.http_mods` must include `luantibridge`; otherwise Luanti does not
   give the mod access to the HTTP API. If other HTTP mods are already in use,
   list every one of them on the same line, for example

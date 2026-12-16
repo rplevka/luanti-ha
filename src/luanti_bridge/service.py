@@ -198,22 +198,32 @@ class BridgeService:
                 if control.kind == "button"
                 else control_state_topic(self._settings, world_uuid, control.id)
             )
-            with self._db.transaction() as conn:
-                upsert_control(
-                    conn,
-                    world_uuid,
-                    control.id,
-                    control.kind,
-                    control.label,
-                    state_topic,
+            existing = old_controls.get(control.id)
+            if (
+                existing is not None
+                and existing.kind == control.kind
+                and existing.label == control.label
+                and existing.state_topic == state_topic
+            ):
+                record = existing
+            else:
+                with self._db.transaction() as conn:
+                    upsert_control(
+                        conn,
+                        world_uuid,
+                        control.id,
+                        control.kind,
+                        control.label,
+                        state_topic,
+                    )
+                record = ControlRecord(
+                    world_uuid=world_uuid,
+                    control_id=control.id,
+                    kind=control.kind,
+                    label=control.label,
+                    state_topic=state_topic,
                 )
-            runtime.controls[control.id] = ControlRecord(
-                world_uuid=world_uuid,
-                control_id=control.id,
-                kind=control.kind,
-                label=control.label,
-                state_topic=state_topic,
-            )
+            runtime.controls[control.id] = record
             if control.kind == "button":
                 runtime.control_states.pop(control.id, None)
                 runtime.published_control_states.pop(control.id, None)

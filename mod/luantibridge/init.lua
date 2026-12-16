@@ -89,8 +89,8 @@ else
     else
         local raw_interval = setting("luantibridge.interval", "2")
         local interval = tonumber(raw_interval) or 2
-        if interval < 1 then
-            interval = 1
+        if interval < 0.25 then
+            interval = 0.25
         elseif interval > 10 then
             interval = 10
         end
@@ -115,7 +115,7 @@ else
             world_uuid = store:get_uuid(),
             session_id = Store.make_uuid(core),
             world_name = world_name,
-            mod_version = "0.1.2",
+            mod_version = "0.1.4",
             interval = interval,
         })
         sync:start()

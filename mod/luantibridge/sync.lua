@@ -3,6 +3,8 @@
 local M = {}
 
 local MAX_PLAYERS = 64
+local MIN_INTERVAL = 0.25
+local MAX_INTERVAL = 10
 
 local Sync = {}
 Sync.__index = Sync
@@ -17,10 +19,10 @@ end
 function M.new(core, api, controls, options)
     options = options or {}
     local interval = tonumber(options.interval) or 2
-    if interval < 1 then
-        interval = 1
-    elseif interval > 10 then
-        interval = 10
+    if interval < MIN_INTERVAL then
+        interval = MIN_INTERVAL
+    elseif interval > MAX_INTERVAL then
+        interval = MAX_INTERVAL
     end
     local self = setmetatable({
         core = core,

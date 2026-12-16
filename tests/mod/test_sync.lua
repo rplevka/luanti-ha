@@ -183,6 +183,20 @@ api.calls[#api.calls].callback({commands = {}}, nil)
 assert(#core.jobs == 2)
 assert(core.jobs[2].delay == 2)
 
+-- Sub-second intervals are supported down to 0.25 seconds
+local fast_core = new_core()
+local fast_api = new_api()
+local fast_sync = make_sync(fast_core, fast_api, new_controls(), {interval = 0.5})
+assert(fast_sync.interval == 0.5, "0.5 second interval must be preserved")
+fast_sync:start()
+assert(fast_core.jobs[1].delay == 0.5)
+fast_core.jobs[1].fn()
+assert(fast_api.calls[1].callback)
+fast_api.calls[1].callback({commands = {}}, nil)
+assert(fast_core.jobs[#fast_core.jobs].delay == 0.5, "success must reschedule at sub-second interval")
+assert(make_sync(new_core(), new_api(), new_controls(), {interval = 0.1}).interval == 0.25,
+    "below-range interval must clamp to 0.25 seconds")
+
 -- Backoff sequence on failures: 2, 4, 8, 16, 32, 60, 60; success resets
 local expected_delays = {2, 4, 8, 16, 32, 60, 60}
 for i = 1, #expected_delays do
