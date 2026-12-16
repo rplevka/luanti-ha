@@ -11,6 +11,7 @@ from luanti_bridge.discovery import (
     all_discovery_messages,
     control_state_topic,
     control_state_value,
+    status_topic,
     world_availability_topic,
     world_state_json,
     world_state_topic,
@@ -20,12 +21,18 @@ from luanti_bridge.models import CommandOut, SyncRequest, SyncResponse
 from luanti_bridge.registry import (
     ControlRecord,
     WorldRecord,
+    add_pending_clear,
+    clear_world_contents,
     delete_control,
     delete_discovery,
     get_world,
     list_controls,
     list_discovery,
+    list_pending_clears,
     list_worlds,
+    remove_pending_clear,
+    rename_world as rename_world_row,
+    set_blocked,
     set_discovery,
     upsert_control,
     upsert_world,
@@ -34,6 +41,18 @@ from luanti_bridge.registry import (
 
 class Publisher(Protocol):
     def publish(self, topic: str, payload: str, retain: bool = False) -> bool: ...
+
+
+@dataclass(frozen=True)
+class WorldView:
+    uuid: str
+    name: str
+    display_name: str | None
+    mod_version: str
+    blocked: bool
+    online: bool
+    last_seen: int
+    controls: list[ControlRecord]
 
 
 @dataclass
@@ -84,7 +103,13 @@ class BridgeService:
         return bool(self._publisher.publish(topic, payload, retain=retain))
 
     def _clear_topic(self, topic: str) -> bool:
-        return self._publish(topic, "", retain=True)
+        cleared = self._publish(topic, "", retain=True)
+        with self._db.transaction() as conn:
+            if cleared:
+                remove_pending_clear(conn, topic)
+            else:
+                add_pending_clear(conn, topic)
+        return cleared
 
     def sync_world(self, world_uuid: str, payload: SyncRequest, now: int) -> SyncResponse:
         with self._lock:
@@ -207,6 +232,209 @@ class BridgeService:
                 self._clear_topic(topic)
                 with self._db.transaction() as conn:
                     delete_discovery(conn, world_uuid, topic)
+
+    def _view_for_world(self, world: WorldRecord) -> WorldView:
+        controls: list[ControlRecord] = []
+        if not world.blocked:
+            with self._db.read() as conn:
+                controls = list_controls(conn, world.uuid)
+        runtime = self._runtimes.get(world.uuid)
+        online = (
+            not world.blocked and runtime is not None and runtime.online
+        )
+        return WorldView(
+            uuid=world.uuid,
+            name=world.name,
+            display_name=world.display_name,
+            mod_version=world.mod_version,
+            blocked=world.blocked,
+            online=online,
+            last_seen=world.last_seen,
+            controls=controls,
+        )
+
+    def get_world_view(self, world_uuid: str) -> WorldView | None:
+        with self._lock:
+            with self._db.read() as conn:
+                world = get_world(conn, world_uuid)
+            if world is None:
+                return None
+            return self._view_for_world(world)
+
+    def list_world_views(self) -> list[WorldView]:
+        with self._lock:
+            with self._db.read() as conn:
+                worlds = list_worlds(conn)
+            return [
+                self._view_for_world(world)
+                for world in sorted(worlds, key=lambda world: world.uuid)
+            ]
+
+    def rename_world(
+        self, world_uuid: str, display_name: str
+    ) -> WorldView | None:
+        if not isinstance(display_name, str):
+            raise ValueError("display name must be a string")
+        stripped = display_name.strip()
+        if not stripped or len(stripped) > 80:
+            raise ValueError("display name must be 1 to 80 characters")
+        with self._lock:
+            with self._db.transaction() as conn:
+                updated = rename_world_row(conn, world_uuid, stripped)
+            if updated is None:
+                return None
+            if not updated.blocked:
+                self._reconcile_discovery(world_uuid, updated)
+            return self._view_for_world(updated)
+
+    def block_world(self, world_uuid: str) -> bool:
+        with self._lock:
+            with self._db.read() as conn:
+                world = get_world(conn, world_uuid)
+                if world is None:
+                    return False
+                if world.blocked:
+                    self._queue.drop_world(world_uuid)
+                    self._runtimes.pop(world_uuid, None)
+                    return True
+                controls = list_controls(conn, world_uuid)
+                discovery_topics = list_discovery(conn, world_uuid)
+
+            self._clear_topic(world_state_topic(self._settings, world_uuid))
+            self._clear_topic(
+                world_availability_topic(self._settings, world_uuid)
+            )
+            for control in controls:
+                topic = control.state_topic
+                if topic is None and control.kind != "button":
+                    topic = control_state_topic(
+                        self._settings, world_uuid, control.control_id
+                    )
+                if topic is not None:
+                    self._clear_topic(topic)
+            for topic in sorted(discovery_topics):
+                self._clear_topic(topic)
+
+            with self._db.transaction() as conn:
+                set_blocked(conn, world_uuid, True)
+                clear_world_contents(conn, world_uuid)
+            self._queue.drop_world(world_uuid)
+            self._runtimes.pop(world_uuid, None)
+            return True
+
+    def unblock_world(self, world_uuid: str) -> WorldView | None:
+        with self._lock:
+            with self._db.read() as conn:
+                world = get_world(conn, world_uuid)
+            if world is None:
+                return None
+            with self._db.transaction() as conn:
+                set_blocked(conn, world_uuid, False)
+                updated = get_world(conn, world_uuid)
+            if updated is None:
+                return None
+            return self._view_for_world(updated)
+
+    def expire_worlds(self, now: int) -> None:
+        with self._lock:
+            self._queue.expire(now)
+            for world_uuid, runtime in self._runtimes.items():
+                if (
+                    runtime.online
+                    and now - runtime.last_seen
+                    > self._settings.world_timeout_seconds
+                ):
+                    runtime.online = False
+                    self._publish(
+                        world_availability_topic(self._settings, world_uuid),
+                        "offline",
+                        True,
+                    )
+                    self._queue.drop_world(world_uuid)
+
+    def on_mqtt_connect(self, now: int | None = None) -> None:
+        with self._lock:
+            with self._db.read() as conn:
+                pending_clears = list_pending_clears(conn)
+            for topic in pending_clears:
+                self._clear_topic(topic)
+
+            with self._db.read() as conn:
+                worlds = sorted(
+                    (
+                        world
+                        for world in list_worlds(conn)
+                        if not world.blocked
+                    ),
+                    key=lambda world: world.uuid,
+                )
+
+            for world in worlds:
+                runtime = self._runtimes.get(world.uuid)
+                if runtime is None:
+                    with self._db.read() as conn:
+                        controls = list_controls(conn, world.uuid)
+                    runtime = WorldRuntime(
+                        online=False,
+                        last_seen=world.last_seen,
+                        controls={
+                            control.control_id: control
+                            for control in controls
+                        },
+                    )
+                    self._runtimes[world.uuid] = runtime
+                runtime.online = False
+                self._publish(
+                    world_availability_topic(self._settings, world.uuid),
+                    "offline",
+                    True,
+                )
+
+            for world in worlds:
+                with self._db.read() as conn:
+                    stored = list_discovery(conn, world.uuid)
+                for topic, payload in sorted(stored.items()):
+                    self._publish(topic, payload, True)
+
+            for world in worlds:
+                runtime = self._runtimes.get(world.uuid)
+                if runtime is None:
+                    continue
+                if runtime.world_state_json is not None:
+                    self._publish(
+                        world_state_topic(self._settings, world.uuid),
+                        runtime.world_state_json,
+                        True,
+                    )
+                for control_id in sorted(runtime.control_states):
+                    control = runtime.controls.get(control_id)
+                    if control is None or control.kind == "button":
+                        continue
+                    state_topic = control.state_topic or control_state_topic(
+                        self._settings, world.uuid, control_id
+                    )
+                    self._publish(
+                        state_topic, runtime.control_states[control_id], True
+                    )
+
+            self._publish(status_topic(self._settings), "online", True)
+
+    def shutdown(self, now: int | None = None) -> None:
+        with self._lock:
+            for world_uuid, runtime in self._runtimes.items():
+                if runtime.online:
+                    self._publish(
+                        world_availability_topic(self._settings, world_uuid),
+                        "offline",
+                        True,
+                    )
+                runtime.online = False
+            self._publish(status_topic(self._settings), "offline", True)
+            with self._db.read() as conn:
+                world_uuids = {world.uuid for world in list_worlds(conn)}
+            world_uuids.update(self._runtimes)
+            for world_uuid in world_uuids:
+                self._queue.drop_world(world_uuid)
 
     def on_mqtt_control_command(
         self,
