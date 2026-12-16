@@ -27,6 +27,17 @@ def test_valid_payload_accepts_all_kinds_and_negative_ids():
     assert req.controls[3].state is None
 
 
+def test_null_and_missing_lists_are_empty():
+    data = payload()
+    del data["players"]
+    data["controls"] = None
+    req = SyncRequest.model_validate(data)
+    assert req.players == [] and req.controls == []
+
+    req2 = SyncRequest.model_validate(payload(players=None, controls=None))
+    assert req2.players == [] and req2.controls == []
+
+
 @pytest.mark.parametrize("change", [
     {"time_of_day": 1.0}, {"time_of_day": -0.1}, {"name": "   "},
     {"extra": 1}, {"acks": ["not-a-uuid"]},

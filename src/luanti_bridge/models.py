@@ -67,14 +67,19 @@ class SyncRequest(_StrictModel):
     session_id: UUID
     mod_version: str = Field(min_length=1, max_length=32)
     time_of_day: float = Field(ge=0, lt=1)
-    players: list[PlayerState] = Field(max_length=MAX_PLAYERS)
-    controls: list[ControlPayload] = Field(max_length=MAX_CONTROLS)
+    players: list[PlayerState] = Field(default_factory=list, max_length=MAX_PLAYERS)
+    controls: list[ControlPayload] = Field(default_factory=list, max_length=MAX_CONTROLS)
     acks: list[UUID] = Field(default_factory=list)
 
     @field_validator("name", "mod_version", mode="before")
     @classmethod
     def _strip_text(cls, value: Any) -> Any:
         return _strip(value)
+
+    @field_validator("players", "controls", mode="before")
+    @classmethod
+    def _null_lists_are_empty(cls, value: Any) -> Any:
+        return [] if value is None else value
 
     @field_validator("time_of_day", mode="before")
     @classmethod

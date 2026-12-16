@@ -52,7 +52,13 @@ function Sync:_schedule(delay)
         if self.stopped then
             return
         end
-        self:run_once()
+        local ok = pcall(function()
+            self:run_once()
+        end)
+        if not ok then
+            self.in_flight = false
+            self:_on_response(nil, "network")
+        end
     end)
 end
 
@@ -187,9 +193,15 @@ function Sync:build_payload()
         session_id = self.session_id,
         mod_version = self.mod_version,
         time_of_day = time_of_day,
-        players = players,
-        controls = controls,
     }
+    -- Luanti's write_json serializes an empty Lua table as JSON null. Omit
+    -- empty lists; the bridge treats missing/null lists as empty arrays.
+    if #players > 0 then
+        payload.players = players
+    end
+    if #controls > 0 then
+        payload.controls = controls
+    end
     if #self.acks > 0 then
         local acks = {}
         for i = 1, #self.acks do

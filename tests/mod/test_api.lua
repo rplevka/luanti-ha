@@ -184,3 +184,31 @@ Api.new(nil_json_core, nil_json_http, "http://svc", "tok"):sync("u1", {}, functi
     nil_json_err = err
 end)
 assert(nil_json_result == nil and nil_json_err == "invalid_response")
+
+-- Errors while handling an HTTP response must not escape into the game
+local crash_core = Stub.new()
+crash_core.parse_json = function()
+    error("parse boom")
+end
+local crash_http = make_http(function()
+    return {succeeded = true, code = 200, data = "{}"}
+end)
+local crash_result, crash_err = "unset", "unset"
+local crash_ok, crash_throw = pcall(function()
+    Api.new(crash_core, crash_http, "http://svc", "tok"):sync("u1", {}, function(data, err)
+        crash_result, crash_err = data, err
+    end)
+end)
+assert(crash_ok, "response handling errors must not escape: " .. tostring(crash_throw))
+assert(crash_result == nil and crash_err == "invalid_response")
+
+-- Errors inside the user callback must not escape into the game
+local callback_http = make_http(function()
+    return {succeeded = true, code = 200, data = "{}"}
+end)
+local callback_ok, callback_throw = pcall(function()
+    Api.new(Stub.new(), callback_http, "http://svc", "tok"):sync("u1", {}, function()
+        error("callback boom")
+    end)
+end)
+assert(callback_ok, "callback errors must not escape: " .. tostring(callback_throw))

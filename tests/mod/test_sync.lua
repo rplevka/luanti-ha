@@ -139,7 +139,8 @@ bad_telemetry_core.get_connected_players = function() error("players boom") end
 local bad_telemetry_sync = make_sync(bad_telemetry_core, new_api(), new_controls())
 local degraded = bad_telemetry_sync:build_payload()
 assert(degraded.time_of_day == 0)
-assert(type(degraded.players) == "table" and #degraded.players == 0)
+assert(degraded.players == nil, "empty players must be omitted instead of serialized as null")
+assert(degraded.controls == nil, "empty controls must be omitted instead of serialized as null")
 
 -- Payload caps players at 64, preserving the first 64 valid players
 local cap_core = new_core()
@@ -412,3 +413,16 @@ local fail_entry = fail_core.logs[1]
 assert(fail_entry.level == "warning")
 assert(fail_entry.message:find("network", 1, true) ~= nil, "exception should log network reason")
 assert(fail_entry.message:find("secret-token", 1, true) == nil, "exception log must not leak details")
+
+-- Unexpected errors inside a timer tick must be caught and schedule backoff
+local boom_core = new_core()
+local boom_sync = make_sync(boom_core, new_api(), new_controls())
+boom_sync.build_payload = function()
+    error("payload boom")
+end
+boom_sync:start()
+assert(#boom_core.jobs == 1)
+local timer_ok, timer_err = pcall(boom_core.jobs[1].fn)
+assert(timer_ok, "timer callback must not propagate errors into the game: " .. tostring(timer_err))
+assert(#boom_core.jobs == 2, "caught timer error must schedule retry")
+assert(boom_core.jobs[2].delay == 2, "caught timer error must use backoff")
