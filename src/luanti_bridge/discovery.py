@@ -52,14 +52,31 @@ def discovery_topic(settings: Settings, component: str, uuid: str, object_id: st
     return f"{settings.discovery_prefix}/{component}/luanti_world_{uuid}/{object_id}/config"
 
 
+def _average(values: list[int | None]) -> float | None:
+    present = [value for value in values if value is not None]
+    if not present:
+        return None
+    return round(sum(present) / len(present), 1)
+
+
 def normalize_world_state(payload: SyncRequest, now: int) -> dict:
     minutes = round(payload.time_of_day * 1440) % 1440
-    players = [{"name": player.name, "hp": player.hp} for player in payload.players]
+    players = [
+        {
+            "name": player.name,
+            "hp": player.hp,
+            "natural_light": player.natural_light,
+            "light_level": player.light_level,
+        }
+        for player in payload.players
+    ]
     return {
         "time_of_day": minutes,
         "time_of_day_fraction": payload.time_of_day,
         "clock": f"{minutes // 60:02d}:{minutes % 60:02d}",
         "sun_elevation": round(sun_elevation(payload.time_of_day), 1),
+        "natural_light": _average([player.natural_light for player in payload.players]),
+        "light_level": _average([player.light_level for player in payload.players]),
         "players": players,
         "players_online": len(players),
         "playing": len(players) > 0,
@@ -146,6 +163,34 @@ def fixed_discovery_messages(settings: Settings, world: WorldRecord) -> dict[str
                 "unit_of_measurement": "°",
                 "state_class": "measurement",
                 "icon": "mdi:white-balance-sunny",
+            },
+        ),
+        (
+            "sensor",
+            "natural_light",
+            {
+                "name": "Natural light",
+                "state_topic": state_topic,
+                "value_template": (
+                    "{{ value_json.natural_light if value_json.natural_light "
+                    "is not none else 'unknown' }}"
+                ),
+                "state_class": "measurement",
+                "icon": "mdi:brightness-6",
+            },
+        ),
+        (
+            "sensor",
+            "light_level",
+            {
+                "name": "Light level",
+                "state_topic": state_topic,
+                "value_template": (
+                    "{{ value_json.light_level if value_json.light_level "
+                    "is not none else 'unknown' }}"
+                ),
+                "state_class": "measurement",
+                "icon": "mdi:lightbulb-on-outline",
             },
         ),
         (

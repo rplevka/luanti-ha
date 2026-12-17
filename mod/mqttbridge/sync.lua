@@ -158,6 +158,24 @@ function Sync:build_payload()
         end
     end
 
+    local function read_light(pos, method_name)
+        local method = self.core[method_name]
+        if type(method) ~= "function" then
+            return nil
+        end
+        local ok, value = pcall(function()
+            return method(pos)
+        end)
+        if ok
+            and type(value) == "number"
+            and value == math.floor(value)
+            and value >= 0
+            and value <= 15 then
+            return value
+        end
+        return nil
+    end
+
     local players = {}
     local players_ok, player_list = pcall(self.core.get_connected_players)
     if players_ok and type(player_list) == "table" then
@@ -177,7 +195,21 @@ function Sync:build_payload()
                 and #name > 0
                 and #name <= 64
                 and finite_number(hp) then
-                players[#players + 1] = {name = name, hp = hp}
+                local entry = {name = name, hp = hp}
+                local pos_ok, pos = pcall(function()
+                    return player:get_pos()
+                end)
+                if pos_ok and type(pos) == "table" then
+                    local natural_light = read_light(pos, "get_natural_light")
+                    local light_level = read_light(pos, "get_node_light")
+                    if natural_light ~= nil then
+                        entry.natural_light = natural_light
+                    end
+                    if light_level ~= nil then
+                        entry.light_level = light_level
+                    end
+                end
+                players[#players + 1] = entry
             end
         end
     end

@@ -39,8 +39,21 @@ def test_normalize_world_state_clock_and_empty_players():
     assert state["time_of_day"] == 612 and state["clock"] == "10:12"
     assert state["time_of_day_fraction"] == 0.425
     assert state["sun_elevation"] == round(sun_elevation(0.425), 1)
+    assert state["natural_light"] is None and state["light_level"] is None
     assert state["players_online"] == 2 and state["playing"] is True
     assert state["lowest_health"] == 12 and state["updated_at"] == 999
+    lit_req = SyncRequest.model_validate({
+        "name": "W", "session_id": "12345678-1234-4234-8234-123456789abc",
+        "mod_version": "0.1.0", "time_of_day": 0.425,
+        "players": [
+            {"name": "a", "hp": 12, "natural_light": 15, "light_level": 15},
+            {"name": "b", "hp": 20, "natural_light": 5, "light_level": 10},
+        ],
+        "controls": [],
+    })
+    lit = normalize_world_state(lit_req, 1002)
+    assert lit["natural_light"] == 10.0 and lit["light_level"] == 12.5
+    assert lit["players"][0]["natural_light"] == 15 and lit["players"][1]["light_level"] == 10
     empty = normalize_world_state(req.model_copy(update={"players": []}), 1000)
     assert empty["players_online"] == 0 and empty["playing"] is False
     assert empty["lowest_health"] is None
@@ -56,6 +69,8 @@ def test_fixed_discovery_exact_fields():
     assert set(msgs) == {
         "homeassistant/sensor/luanti_world_u1/time_of_day/config",
         "homeassistant/sensor/luanti_world_u1/sun_elevation/config",
+        "homeassistant/sensor/luanti_world_u1/natural_light/config",
+        "homeassistant/sensor/luanti_world_u1/light_level/config",
         "homeassistant/sensor/luanti_world_u1/players_online/config",
         "homeassistant/binary_sensor/luanti_world_u1/playing/config",
         "homeassistant/sensor/luanti_world_u1/lowest_health/config",
@@ -86,6 +101,18 @@ def test_fixed_discovery_exact_fields():
     assert sun["state_class"] == "measurement"
     assert sun["icon"] == "mdi:white-balance-sunny"
     assert sun["unique_id"] == "luanti_world_u1_sun_elevation"
+    natural = json.loads(msgs["homeassistant/sensor/luanti_world_u1/natural_light/config"])
+    assert natural["name"] == "Natural light"
+    assert natural["value_template"] == "{{ value_json.natural_light if value_json.natural_light is not none else 'unknown' }}"
+    assert natural["state_class"] == "measurement"
+    assert natural["icon"] == "mdi:brightness-6"
+    assert natural["unique_id"] == "luanti_world_u1_natural_light"
+    node_light = json.loads(msgs["homeassistant/sensor/luanti_world_u1/light_level/config"])
+    assert node_light["name"] == "Light level"
+    assert node_light["value_template"] == "{{ value_json.light_level if value_json.light_level is not none else 'unknown' }}"
+    assert node_light["state_class"] == "measurement"
+    assert node_light["icon"] == "mdi:lightbulb-on-outline"
+    assert node_light["unique_id"] == "luanti_world_u1_light_level"
     players = json.loads(msgs["homeassistant/sensor/luanti_world_u1/players_online/config"])
     assert players["value_template"] == "{{ value_json.players_online }}"
     assert "players" in players["json_attributes_template"]

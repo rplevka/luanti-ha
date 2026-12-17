@@ -115,7 +115,7 @@ else
             world_uuid = store:get_uuid(),
             session_id = Store.make_uuid(core),
             world_name = world_name,
-            mod_version = "0.1.5",
+            mod_version = "0.1.6",
             interval = interval,
         })
         sync:start()

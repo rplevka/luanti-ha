@@ -344,7 +344,12 @@ load order. Rules:
    - **Time of day** sensor in minutes with clock and fraction attributes;
    - **Sun elevation** sensor in degrees, calculated from Luanti's sky model
      (default `shadow_sky_body_orbit_tilt = 0`, peaks at 90° at midday);
-   - **Players online** sensor with the player list and health attributes;
+   - **Natural light** sensor: average of `core.get_natural_light(player_pos)`
+     (sky sunlight/moonlight, `0–15`; caves and roofs reduce it);
+   - **Light level** sensor: average of `core.get_node_light(player_pos)`
+     (combined sky and torch/block light, `0–15`);
+   - **Players online** sensor with per-player `name`, `hp`, `natural_light`,
+     and `light_level` attributes;
    - **Playing** binary sensor, on when at least one player is connected;
    - **Lowest health** sensor, or unknown when nobody is online.
 4. Bridge blocks and virtual switches appear as control entities under the

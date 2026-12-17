@@ -78,6 +78,11 @@ def test_label_bounds():
 
 
 @pytest.mark.parametrize("change", [
+    {"players": [{"name": "p", "hp": 20, "natural_light": 16}]},
+    {"players": [{"name": "p", "hp": 20, "natural_light": -1}]},
+    {"players": [{"name": "p", "hp": 20, "light_level": 1.5}]},
+    {"players": [{"name": "p", "hp": 20, "light_level": "5"}]},
+    {"players": [{"name": "p", "hp": 20, "natural_light": True}]},
     {"players": [{"name": "p", "hp": "20"}]},
     {"players": [{"name": "p", "hp": True}]},
     {"time_of_day": "0.5"},

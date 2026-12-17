@@ -2,7 +2,7 @@ import re
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 
 MAX_PLAYERS = 64
@@ -29,6 +29,8 @@ def _check_numeric(value: Any) -> Any:
 class PlayerState(_StrictModel):
     name: str = Field(min_length=1, max_length=64)
     hp: float = Field(allow_inf_nan=False)
+    natural_light: StrictInt | None = Field(default=None, ge=0, le=15)
+    light_level: StrictInt | None = Field(default=None, ge=0, le=15)
 
     @field_validator("name", mode="before")
     @classmethod

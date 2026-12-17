@@ -86,6 +86,8 @@ def _fixed_discovery_topics(settings):
     return {
         discovery_topic(settings, "sensor", WORLD_ID, "time_of_day"),
         discovery_topic(settings, "sensor", WORLD_ID, "sun_elevation"),
+        discovery_topic(settings, "sensor", WORLD_ID, "natural_light"),
+        discovery_topic(settings, "sensor", WORLD_ID, "light_level"),
         discovery_topic(settings, "sensor", WORLD_ID, "players_online"),
         discovery_topic(settings, "binary_sensor", WORLD_ID, "playing"),
         discovery_topic(settings, "sensor", WORLD_ID, "lowest_health"),
@@ -125,7 +127,7 @@ def test_first_sync_publishes_world_state_fixed_discovery_and_online(
         assert controls[BUTTON_ID].state_topic is None
         assert controls[LEVER_ID].state_topic == control_state_topic(settings, WORLD_ID, LEVER_ID)
         stored = list_discovery(conn, WORLD_ID)
-        assert len(stored) == 5 + 5
+        assert len(stored) == 7 + 5
         for component, object_id in [
             ("switch", LEVER_ID),
             ("light", LAMP_ID),

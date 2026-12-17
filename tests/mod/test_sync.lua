@@ -440,3 +440,42 @@ local timer_ok, timer_err = pcall(boom_core.jobs[1].fn)
 assert(timer_ok, "timer callback must not propagate errors into the game: " .. tostring(timer_err))
 assert(#boom_core.jobs == 2, "caught timer error must schedule retry")
 assert(boom_core.jobs[2].delay == 2, "caught timer error must use backoff")
+
+-- Per-player lighting samples: valid 0..15 values attach; bad/missing omitted
+local light_core = new_core()
+local function light_player(name, pos_value)
+    local p = {name = name, hp = 20, pos = pos_value}
+    function p:get_name() return self.name end
+    function p:get_hp() return self.hp end
+    function p:get_pos()
+        if self.pos == "error" then
+            error("position boom")
+        end
+        return self.pos
+    end
+    return p
+end
+local lp_valid = light_player("lit", {x = 1, y = 2, z = 3})
+local lp_pos_error = light_player("nopos", "error")
+local lp_bad = light_player("badlight", {x = 4, y = 5, z = 6})
+light_core.get_connected_players = function()
+    return {lp_valid, lp_pos_error, lp_bad}
+end
+light_core.get_natural_light = function(pos)
+    if pos.x == 4 then
+        return 99
+    end
+    return 12
+end
+light_core.get_node_light = function(pos)
+    if pos.x == 4 then
+        error("light boom")
+    end
+    return 14
+end
+local light_payload = make_sync(light_core, new_api(), new_controls()):build_payload()
+assert(#light_payload.players == 3)
+assert(light_payload.players[1].natural_light == 12)
+assert(light_payload.players[1].light_level == 14)
+assert(light_payload.players[2].natural_light == nil and light_payload.players[2].light_level == nil)
+assert(light_payload.players[3].natural_light == nil and light_payload.players[3].light_level == nil)

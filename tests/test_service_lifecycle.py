@@ -114,7 +114,7 @@ def test_block_world_clears_all_retained_and_blocks_resurrection(
     availability = world_availability_topic(settings, WORLD_ID)
     control_states = _state_topics(settings, controls, WORLD_ID)
     clearable = {world_state, availability} | control_states | stored
-    assert len(stored) == 5 + 5
+    assert len(stored) == 7 + 5
 
     service.on_mqtt_control_command(WORLD_ID, LEVER_ID, "OFF", now=101)
 
@@ -335,7 +335,7 @@ def test_restart_service_republishes_stopped_world_discovery_from_sqlite(
     service.shutdown(now=105)
     stored = _stored_discovery(db, WORLD_ID)
     controls = _stored_controls(db, WORLD_ID)
-    assert len(stored) == 5 + 5
+    assert len(stored) == 7 + 5
 
     publisher2 = RecordingPublisher()
     service2 = BridgeService(settings, db, publisher2, clock=lambda: 200)
@@ -377,7 +377,7 @@ def test_pending_clears_survive_disconnected_publisher_and_flush_first_on_connec
     }
     assert world_state_topic(settings, BLOCKED_WORLD_ID) in expected_cleared
     assert world_availability_topic(settings, BLOCKED_WORLD_ID) in expected_cleared
-    assert len(expected_cleared) == 2 + 5 + 5 + 4
+    assert len(expected_cleared) == 2 + 7 + 5 + 4
 
     message_count = len(publisher.messages)
     publisher.connected = False
