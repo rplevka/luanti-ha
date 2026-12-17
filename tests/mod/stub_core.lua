@@ -1,4 +1,4 @@
--- Test stub for the Luanti core API used by the luantibridge mod.
+-- Test stub for the Luanti core API used by the mqttbridge mod.
 -- It keeps storage, logs and HTTP requests inspectable for Lua tests.
 
 local M = {}
@@ -169,7 +169,7 @@ end
 
 function M.new()
     local core = {}
-    core.dir = "/tmp/luantibridge-test-world"
+    core.dir = "/tmp/mqttbridge-test-world"
     core.storage = {}
 
     local storage = {}
@@ -185,6 +185,10 @@ function M.new()
     end
     core.get_mod_storage = function()
         return storage
+    end
+    core.aliases = {}
+    core.register_alias = function(from, to)
+        core.aliases[from] = to
     end
 
     core.logs = {}

@@ -64,7 +64,7 @@ def test_docker_compose_definition():
     assert "DB_PATH: /data/bridge.db" in compose
     assert "TLS" in compose
     assert "reverse proxy" in compose.lower()
-    assert "luantibridge.url" in compose
+    assert "mqttbridge.url" in compose
     assert "https://" in compose
 
 
@@ -121,10 +121,10 @@ def test_readme_contains_operator_guide():
         "MQTT topics",
         "Manual acceptance checklist",
         "Deferred and future work",
-        "/giveme luantibridge:lever_off",
-        "/giveme luantibridge:lamp_off",
-        "/giveme luantibridge:blinds_closed",
-        "/giveme luantibridge:button_off",
+        "/giveme mqttbridge:lever_off",
+        "/giveme mqttbridge:lamp_off",
+        "/giveme mqttbridge:blinds_closed",
+        "/giveme mqttbridge:button_off",
         "register_switch",
         "Luanti 5.8",
         "Home Assistant 2024.1",
@@ -133,7 +133,7 @@ def test_readme_contains_operator_guide():
         "secure.http_mods",
         "world.mt",
         "/admin",
-        "luantibridge_reset_uuid",
+        "mqttbridge_reset_uuid",
         "Mesecons",
         "blocked",
         "unblock",

@@ -30,10 +30,10 @@ local function make_core(settings_map, http)
         core.registered_commands[name] = def
     end
     core.get_current_modname = function()
-        return "luantibridge"
+        return "mqttbridge"
     end
     core.get_modpath = function()
-        return "mod/luantibridge"
+        return "mod/mqttbridge"
     end
     core.get_worldpath = function()
         return "/tmp/init-test-world"
@@ -65,9 +65,9 @@ end
 
 local function load_init(core)
     rawset(_G, "core", core)
-    rawset(_G, "luantibridge", nil)
-    dofile("mod/luantibridge/init.lua")
-    return rawget(_G, "luantibridge")
+    rawset(_G, "mqttbridge", nil)
+    dofile("mod/mqttbridge/init.lua")
+    return rawget(_G, "mqttbridge")
 end
 
 local function has_log(core, needle)
@@ -83,7 +83,7 @@ end
 local missing_capture = {requests = {}}
 local missing_core = make_core({}, make_http(missing_capture))
 local missing_public = load_init(missing_core)
-assert(has_log(missing_core, "luantibridge.url"), "missing URL must log the setting name")
+assert(has_log(missing_core, "mqttbridge.url"), "missing URL must log the setting name")
 assert(#missing_core.jobs == 0, "missing URL must not schedule HTTP")
 assert(type(missing_public) == "table" and type(missing_public.register_switch) == "function")
 local registered = missing_public.register_switch("porch", {
@@ -93,38 +93,38 @@ local registered = missing_public.register_switch("porch", {
 })
 assert(registered == true, "controls must be usable even without bridge config")
 missing_public.unregister_switch("porch")
-assert(type(missing_core.registered_commands["luantibridge_reset_uuid"]) == "table")
+assert(type(missing_core.registered_commands["mqttbridge_reset_uuid"]) == "table")
 
 -- Missing token also logs the required setting
 local missing_token_core = make_core({
-    ["luantibridge.url"] = "http://bridge:8080",
+    ["mqttbridge.url"] = "http://bridge:8080",
 }, make_http({requests = {}}))
 load_init(missing_token_core)
-assert(has_log(missing_token_core, "luantibridge.url"))
+assert(has_log(missing_token_core, "mqttbridge.url"))
 assert(#missing_token_core.jobs == 0)
 
 -- Unavailable HTTP API logs secure.http_mods guidance and does not start sync
 local no_http_core = make_core({
-    ["luantibridge.url"] = "http://bridge:8080",
-    ["luantibridge.token"] = "secret",
+    ["mqttbridge.url"] = "http://bridge:8080",
+    ["mqttbridge.token"] = "secret",
 }, nil)
 load_init(no_http_core)
 assert(has_log(no_http_core, "secure.http_mods"), "missing HTTP API must mention secure.http_mods")
 assert(#no_http_core.jobs == 0)
-assert(type(no_http_core.registered_commands["luantibridge_reset_uuid"]) == "table")
+assert(type(no_http_core.registered_commands["mqttbridge_reset_uuid"]) == "table")
 
 -- Valid settings start sync and register the server-only reset command
 local capture = {requests = {}}
 local core = make_core({
-    ["luantibridge.url"] = "http://bridge:8080/",
-    ["luantibridge.token"] = "secret",
-    ["luantibridge.interval"] = "5",
+    ["mqttbridge.url"] = "http://bridge:8080/",
+    ["mqttbridge.token"] = "secret",
+    ["mqttbridge.interval"] = "5",
 }, make_http(capture))
 load_init(core)
 assert(#core.jobs == 1, "valid config must schedule first sync")
 assert(core.jobs[1].delay == 5, "configured interval must be used")
 
-local command = core.registered_commands["luantibridge_reset_uuid"]
+local command = core.registered_commands["mqttbridge_reset_uuid"]
 assert(type(command) == "table")
 assert(command.privs ~= nil and command.privs.server == true, "reset command must require server priv")
 assert(command.params == "")
@@ -170,47 +170,47 @@ local function first_delay(settings)
 end
 
 local base = {
-    ["luantibridge.url"] = "http://bridge:8080",
-    ["luantibridge.token"] = "secret",
+    ["mqttbridge.url"] = "http://bridge:8080",
+    ["mqttbridge.token"] = "secret",
 }
 assert(first_delay(base) == 2, "default interval must be 2")
 assert(first_delay({
-    ["luantibridge.url"] = base["luantibridge.url"],
-    ["luantibridge.token"] = base["luantibridge.token"],
-    ["luantibridge.interval"] = "1",
+    ["mqttbridge.url"] = base["mqttbridge.url"],
+    ["mqttbridge.token"] = base["mqttbridge.token"],
+    ["mqttbridge.interval"] = "1",
 }) == 1)
 assert(first_delay({
-    ["luantibridge.url"] = base["luantibridge.url"],
-    ["luantibridge.token"] = base["luantibridge.token"],
-    ["luantibridge.interval"] = "0.5",
+    ["mqttbridge.url"] = base["mqttbridge.url"],
+    ["mqttbridge.token"] = base["mqttbridge.token"],
+    ["mqttbridge.interval"] = "0.5",
 }) == 0.5, "sub-second interval must be accepted")
 assert(first_delay({
-    ["luantibridge.url"] = base["luantibridge.url"],
-    ["luantibridge.token"] = base["luantibridge.token"],
-    ["luantibridge.interval"] = "10",
+    ["mqttbridge.url"] = base["mqttbridge.url"],
+    ["mqttbridge.token"] = base["mqttbridge.token"],
+    ["mqttbridge.interval"] = "10",
 }) == 10)
 assert(first_delay({
-    ["luantibridge.url"] = base["luantibridge.url"],
-    ["luantibridge.token"] = base["luantibridge.token"],
-    ["luantibridge.interval"] = "0",
+    ["mqttbridge.url"] = base["mqttbridge.url"],
+    ["mqttbridge.token"] = base["mqttbridge.token"],
+    ["mqttbridge.interval"] = "0",
 }) == 0.25, "below-range interval must clamp to 0.25")
 assert(first_delay({
-    ["luantibridge.url"] = base["luantibridge.url"],
-    ["luantibridge.token"] = base["luantibridge.token"],
-    ["luantibridge.interval"] = "99",
+    ["mqttbridge.url"] = base["mqttbridge.url"],
+    ["mqttbridge.token"] = base["mqttbridge.token"],
+    ["mqttbridge.interval"] = "99",
 }) == 10, "above-range interval must clamp to 10")
 assert(first_delay({
-    ["luantibridge.url"] = base["luantibridge.url"],
-    ["luantibridge.token"] = base["luantibridge.token"],
-    ["luantibridge.interval"] = "bogus",
+    ["mqttbridge.url"] = base["mqttbridge.url"],
+    ["mqttbridge.token"] = base["mqttbridge.token"],
+    ["mqttbridge.interval"] = "bogus",
 }) == 2, "non-numeric interval must fall back to 2")
 
 -- World folder names strip trailing separators and clamp to 1-64 characters
 local function payload_world_name(path)
     local world_capture = {requests = {}}
     local world_core = make_core({
-        ["luantibridge.url"] = "http://bridge:8080",
-        ["luantibridge.token"] = "secret",
+        ["mqttbridge.url"] = "http://bridge:8080",
+        ["mqttbridge.token"] = "secret",
     }, make_http(world_capture))
     world_core.get_worldpath = function() return path end
     load_init(world_core)
@@ -234,8 +234,8 @@ assert(payload_world_name("/tmp/" .. string.rep("b", 64)) == string.rep("b", 64)
 -- HTTP API authorization requires a direct call from the mod's main file scope.
 local scope_capture = {requests = {}}
 local scope_core = make_core({
-    ["luantibridge.url"] = "http://bridge:8080",
-    ["luantibridge.token"] = "secret",
+    ["mqttbridge.url"] = "http://bridge:8080",
+    ["mqttbridge.token"] = "secret",
 }, make_http(scope_capture))
 local seen_what = nil
 scope_core.request_http_api = function()

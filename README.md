@@ -6,7 +6,7 @@ in-game blocks.
 
 The project has three moving parts and one external dependency:
 
-- **Luanti mod** (`mod/luantibridge`): sends world telemetry and control state
+- **Luanti mod** (`mod/mqttbridge`): sends world telemetry and control state
   to the bridge over HTTP, receives queued commands in the sync response, and
   provides interactive bridge-owned blocks plus a Lua API for virtual switches.
 - **Bridge service** (`src/luanti_bridge`): FastAPI service with a SQLite
@@ -135,7 +135,7 @@ The admin page can:
 The service is intended to sit behind a reverse proxy for non-local access.
 In production, terminate TLS at a reverse proxy (such as Caddy, nginx, or
 Traefik) in front of port 8080, expose only the HTTPS endpoint, and set the
-mod's `luantibridge.url` to that HTTPS URL. The example compose file is not a
+mod's `mqttbridge.url` to that HTTPS URL. The example compose file is not a
 public-facing TLS terminator by itself. Do not publish port 8080 directly to
 the internet.
 
@@ -157,37 +157,37 @@ Install into a Luanti game directory with the helper script:
 bash scripts/install_mod.sh /path/to/luanti/game
 ```
 
-The script replaces `<game>/mods/luantibridge`, copies the mod and its
+The script replaces `<game>/mods/mqttbridge`, copies the mod and its
 textures, and prints the configuration lines to add. If you prefer to copy
-manually, copy `mod/luantibridge` to `<game>/mods/luantibridge` and keep the
+manually, copy `mod/mqttbridge` to `<game>/mods/mqttbridge` and keep the
 `textures/` directory alongside the Lua files.
 
 Add or update these lines in the game's `minetest.conf` (newer Luanti
 releases use the same setting names):
 
 ```ini
-secure.http_mods = luantibridge
-luantibridge.url = https://bridge.example.lan
-luantibridge.token = <BRIDGE_TOKEN>
-luantibridge.interval = 2
+secure.http_mods = mqttbridge
+mqttbridge.url = https://bridge.example.lan
+mqttbridge.token = <BRIDGE_TOKEN>
+mqttbridge.interval = 2
 ```
 
-- `luantibridge.url` is the base URL of the bridge service reachable from
+- `mqttbridge.url` is the base URL of the bridge service reachable from
   the Luanti server. Use HTTPS when requests cross an untrusted network.
-- `luantibridge.token` must match the bridge service's `BRIDGE_TOKEN`.
-- `luantibridge.interval` is seconds between syncs, allowed range 0.25 to 10,
+- `mqttbridge.token` must match the bridge service's `BRIDGE_TOKEN`.
+- `mqttbridge.interval` is seconds between syncs, allowed range 0.25 to 10,
   default 2 (`0.5` for faster response).
-- `secure.http_mods` must include `luantibridge`; otherwise Luanti does not
+- `secure.http_mods` must include `mqttbridge`; otherwise Luanti does not
   give the mod access to the HTTP API. If other HTTP mods are already in use,
   list every one of them on the same line, for example
-  `secure.http_mods = luantibridge, other_http_mod`.
+  `secure.http_mods = mqttbridge, other_http_mod`.
 
 Enable the mod for the game globally or per world. For an existing world, add
 the following line to that world's `world.mt` (or enable the mod in the world
 configuration screen):
 
 ```ini
-load_mod_luantibridge = true
+load_mod_mqttbridge = true
 ```
 
 Restart the world or server after changing configuration or `world.mt`.
@@ -195,10 +195,36 @@ Restart the world or server after changing configuration or `world.mt`.
 Each world generates and stores a random UUID in mod storage on first load.
 Renaming a world folder does not change its identity. To clone a world for
 simultaneous use, run the server-privilege chat command
-`/luantibridge_reset_uuid` in the clone. It replaces only the local UUID and
+`/mqttbridge_reset_uuid` in the clone. It replaces only the local UUID and
 reports the old and new values; it does not delete or block the original UUID
 in the bridge. If a clone replaces an abandoned world, block the old world in
 the admin page.
+
+### Upgrading from `luantibridge`
+
+The mod was renamed to `mqttbridge`. Existing worlds keep their identity when
+migrated:
+
+1. Stop the world/server and replace `<game>/mods/luantibridge` with
+   `<game>/mods/mqttbridge`.
+2. In `minetest.conf`, replace `luantibridge` with `mqttbridge` in
+   `secure.http_mods` and rename `luantibridge.*` settings to `mqttbridge.*`.
+3. In each existing world's `world.mt`, remove `load_mod_luantibridge = true`
+   and add `load_mod_mqttbridge = true`.
+4. Before first load, copy the old world UUID into that world's `world.mt`:
+
+   ```ini
+   mqttbridge.world_uuid = <old-uuid>
+   ```
+
+   The old UUID is visible in the bridge admin page. The new mod copies it
+   into its own mod storage on first load, so the Home Assistant device and
+   entities stay the same. After that, the line is ignored and can be removed.
+   If omitted, the world gets a new UUID and appears as a new Home Assistant
+   device while the old device goes unavailable.
+5. Placed blocks keep working: `luantibridge:*` node names are registered as
+   aliases to `mqttbridge:*`, and the refresh LBM re-registers them as their
+   chunks load.
 
 ## Blocks
 
@@ -208,18 +234,18 @@ reported to Home Assistant on the next sync when the bridge is reachable.
 
 | Block | Resting node | Active node | Home Assistant entity |
 |---|---|---|---|
-| Lever | `luantibridge:lever_off` | `luantibridge:lever_on` | `switch` |
-| Lamp | `luantibridge:lamp_off` | `luantibridge:lamp_on` | `light` (on/off only) |
-| Window blinds | `luantibridge:blinds_closed` | `luantibridge:blinds_open` | `cover` (shutter) |
-| Push button | `luantibridge:button_off` | `luantibridge:button_on` | `button` |
+| Lever | `mqttbridge:lever_off` | `mqttbridge:lever_on` | `switch` |
+| Lamp | `mqttbridge:lamp_off` | `mqttbridge:lamp_on` | `light` (on/off only) |
+| Window blinds | `mqttbridge:blinds_closed` | `mqttbridge:blinds_open` | `cover` (shutter) |
+| Push button | `mqttbridge:button_off` | `mqttbridge:button_on` | `button` |
 
 Obtain the blocks in creative mode or with the server command:
 
 ```text
-/giveme luantibridge:lever_off
-/giveme luantibridge:lamp_off
-/giveme luantibridge:blinds_closed
-/giveme luantibridge:button_off
+/giveme mqttbridge:lever_off
+/giveme mqttbridge:lamp_off
+/giveme mqttbridge:blinds_closed
+/giveme mqttbridge:button_off
 ```
 
 The `_on` / `_open` nodes are internal state nodes: they do not appear in the
@@ -273,18 +299,18 @@ Existing Mesecons levers, wires, and game redstone systems are not touched.
 ## Virtual switches
 
 Other Luanti mods can register virtual boolean switches through the
-`luantibridge` global table. Each switch appears in Home Assistant as a
+`mqttbridge` global table. Each switch appears in Home Assistant as a
 `switch` entity with a control ID of `s_<id>`.
 
 ```lua
-luantibridge.register_switch("porch", {
+mqttbridge.register_switch("porch", {
     label = "Porch switch",
     get = function() return porch_state end,
     set = function(value) porch_state = value end,
 })
 ```
 
-Register after `luantibridge` has loaded, for example from
+Register after `mqttbridge` has loaded, for example from
 `core.register_on_mods_loaded` or by declaring a dependency on the mod for
 load order. Rules:
 
@@ -293,7 +319,7 @@ load order. Rules:
 - `register_switch` returns `true` on success or `false, reason` on failure.
   It logs an error and fails for invalid IDs, duplicate IDs, missing
   callbacks, or reaching the 128-control limit.
-- `luantibridge.unregister_switch(id)` removes a switch. The next sync omits
+- `mqttbridge.unregister_switch(id)` removes a switch. The next sync omits
   it, and the bridge clears its discovery and state topics.
 - `set(value)` receives a boolean target for the `ON` / `OFF` commands. It
   succeeds when it returns `nil` or `true` without raising. A raised error or
@@ -408,7 +434,7 @@ the registry survives.
   fully trusted, and restrict broker access to the bridge, Home Assistant, and
   trusted clients.
 - Terminate TLS at a reverse proxy for any non-local deployment and use an
-  HTTPS `luantibridge.url`. Do not expose port 8080 directly to the internet.
+  HTTPS `mqttbridge.url`. Do not expose port 8080 directly to the internet.
 - Keep `.env` and backups private; do not commit populated secrets. Only
   `GET /healthz` is unauthenticated; all mod and admin routes require their
   bearer tokens, compared in constant time.

@@ -1041,12 +1041,12 @@ def client():
         yield c
 ```
 Tests:
-- `test_healthz_and_admin_page`: `/healthz` 200 exact JSON; `/admin` 200 HTML includes `sessionStorage`, `luantibridge_admin_token`, `/admin/worlds`, `/unblock`, and `DELETE`; `/` redirects to `/admin`.
+- `test_healthz_and_admin_page`: `/healthz` 200 exact JSON; `/admin` 200 HTML includes `sessionStorage`, `mqttbridge_admin_token`, `/admin/worlds`, `/unblock`, and `DELETE`; `/` redirects to `/admin`.
 - `test_auth_separation_and_wrong_tokens`: sync without token 401 `{"error":"invalid_token"}`; sync with admin token 401; admin endpoint with bridge token 401; malformed header; valid bridge sync returns 200.
 - `test_sync_validation_errors`: invalid UUID path -> 422? FastAPI path validation is RequestValidationError -> 422 `{"error":"validation_error"}`; invalid body extra field, time 1.0, duplicate control id -> 422 same; blocked world -> 410 `{"error":"world_blocked"}`; valid minimal body -> 200 `{"commands":[]}` and publishes retained state/discovery.
 - `test_admin_world_lifecycle`: after sync, `GET /admin/worlds` shape exact; `PATCH` rename returns updated and republished discovery; missing -> 404; `DELETE` -> 204, list blocked true online false controls [], sync -> 410; `POST unblock` -> 200 blocked false; next sync -> 200 and online true; delete missing 404; unblock missing 404.
 - `test_commands_returned_and_acked_over_http`: unit covered; optional smoke with MQTT manager fake? Not needed; service tests cover.
-- `test_admin_html_escapes`? Static file uses JS textContent; test source includes `textContent`, `sessionStorage.setItem`, token key `luantibridge_admin_token`.
+- `test_admin_html_escapes`? Static file uses JS textContent; test source includes `textContent`, `sessionStorage.setItem`, token key `mqttbridge_admin_token`.
 
 - [ ] **Step 2: Run tests and verify failure**
 
@@ -1063,7 +1063,7 @@ Expected: FAIL, missing app module.
 - `PATCH` missing returns 404; service `rename_world` returns None.
 - `DELETE` calls service.block_world; if False 404 else Response(status_code=204).
 - `UNBLOCK` calls service.unblock_world; None -> 404.
-- `admin.html`: self-contained HTML/CSS/JS. Token input type password, load button; token stored in sessionStorage key `luantibridge_admin_token`; fetch with `Authorization: Bearer`; render two sections (active/blocked) with rename/block/unblock buttons; build DOM nodes and set `textContent` (no innerHTML with API data); clear token button. Keep under ~200 lines.
+- `admin.html`: self-contained HTML/CSS/JS. Token input type password, load button; token stored in sessionStorage key `mqttbridge_admin_token`; fetch with `Authorization: Bearer`; render two sections (active/blocked) with rename/block/unblock buttons; build DOM nodes and set `textContent` (no innerHTML with API data); clear token button. Keep under ~200 lines.
 - `main.py`: `app = create_app()`.
 
 - [ ] **Step 4: Run tests and verify pass**
@@ -1083,7 +1083,7 @@ git commit -m "feat: add fastapi app, auth, sync and admin routes"
 ### Task 10: Luanti Mod Storage, UUID, and HTTP Client
 
 **Files:**
-- Create: `mod/luantibridge/mod.conf`, `mod/luantibridge/store.lua`, `mod/luantibridge/api.lua`, `tests/mod/stub_core.lua`, `tests/mod/test_store.lua`, `tests/mod/test_api.lua`, `tests/test_mod_lua.py`
+- Create: `mod/mqttbridge/mod.conf`, `mod/mqttbridge/store.lua`, `mod/mqttbridge/api.lua`, `tests/mod/stub_core.lua`, `tests/mod/test_store.lua`, `tests/mod/test_api.lua`, `tests/test_mod_lua.py`
 - Test: `tests/test_mod_lua.py`
 
 **Interfaces:**
@@ -1091,7 +1091,7 @@ git commit -m "feat: add fastapi app, auth, sync and admin routes"
 - Produces:
   - `store.lua`: `Store.new(core) -> store` with `store:get_uuid() -> string`, `store:reset_uuid() -> old, new`, `store:get_blocks() -> table`, `store:set_block(control_id, kind, state)`, `store:set_block_state(control_id, state)`, `store:remove_block(control_id)`. Also `Store.make_uuid(core) -> string`.
   - `api.lua`: `Api.new(core, http, base_url, token) -> api`; `api:sync(world_uuid, payload, callback)`; callback `(data, err)` where `err` is nil, `"timeout"`, `"network"`, `"invalid_response"`, `"world_blocked"`, or service error code / `"http_<code>"`.
-  - `tests/test_mod_lua.py`: runs each `tests/mod/test_*.lua` via `lupa` and compiles every `.lua` file under `mod/luantibridge`.
+  - `tests/test_mod_lua.py`: runs each `tests/mod/test_*.lua` via `lupa` and compiles every `.lua` file under `mod/mqttbridge`.
 
 - [ ] **Step 1: Write failing Lua store and API tests plus Python runner**
 
@@ -1123,7 +1123,7 @@ def test_lua_tests():
 
 def test_mod_lua_sources_compile():
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
-    for path in sorted((ROOT / "mod/luantibridge").glob("*.lua")):
+    for path in sorted((ROOT / "mod/mqttbridge").glob("*.lua")):
         lua.execute(f'assert(loadfile("{path}"))')
 ```
 
@@ -1155,7 +1155,7 @@ Expected: FAIL (missing mod files or Lua assertions).
 
 `mod.conf`:
 ```ini
-name = luantibridge
+name = mqttbridge
 description = Bridge Luanti world state to Home Assistant over MQTT
 optional_depends = mesecons
 ```
@@ -1181,7 +1181,7 @@ Expected: all pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add mod/luantibridge/mod.conf mod/luantibridge/store.lua mod/luantibridge/api.lua tests/mod/stub_core.lua tests/mod/test_store.lua tests/mod/test_api.lua tests/test_mod_lua.py
+git add mod/mqttbridge/mod.conf mod/mqttbridge/store.lua mod/mqttbridge/api.lua tests/mod/stub_core.lua tests/mod/test_store.lua tests/mod/test_api.lua tests/test_mod_lua.py
 git commit -m "feat: add luanti mod storage, uuid and http client"
 ```
 
@@ -1190,7 +1190,7 @@ git commit -m "feat: add luanti mod storage, uuid and http client"
 ### Task 11: Mod Control Registry, Sync Loop, Init, and Reset Command
 
 **Files:**
-- Create: `mod/luantibridge/controls.lua`, `mod/luantibridge/sync.lua`, `mod/luantibridge/init.lua`, `tests/mod/test_controls.lua`, `tests/mod/test_sync.lua`, `tests/mod/test_init.lua`
+- Create: `mod/mqttbridge/controls.lua`, `mod/mqttbridge/sync.lua`, `mod/mqttbridge/init.lua`, `tests/mod/test_controls.lua`, `tests/mod/test_sync.lua`, `tests/mod/test_init.lua`
 - Modify: `tests/test_mod_lua.py` (add test files to `LUA_TESTS`)
 - Test: `tests/mod/test_controls.lua`, `tests/mod/test_sync.lua`, `tests/mod/test_init.lua`
 
@@ -1208,14 +1208,14 @@ git commit -m "feat: add luanti mod storage, uuid and http client"
     - `controls:apply_action(id, action) -> boolean`
     - Error codes: `"invalid_id"`, `"duplicate"`, `"invalid_callbacks"`, `"invalid_label"`, `"invalid_kind"`, `"limit_reached"`, `"not_found"`.
   - `sync.lua`: `Sync.new(core, api, controls, options) -> sync` where options = `{world_uuid, session_id, world_name, mod_version, interval}`; methods `sync:start()`, `sync:stop()`, `sync:set_world_uuid(uuid)`, `sync:build_payload() -> table`, `sync:run_once()` (sends one request if not in flight; exposed for tests).
-  - `init.lua`: reads settings `luantibridge.url`, `luantibridge.token`, `luantibridge.interval`; loads Store/Controls/Api/Sync; registers chat command `luantibridge_reset_uuid` with `privs = {server = true}`; starts sync only when URL, token, HTTP API available.
+  - `init.lua`: reads settings `mqttbridge.url`, `mqttbridge.token`, `mqttbridge.interval`; loads Store/Controls/Api/Sync; registers chat command `mqttbridge_reset_uuid` with `privs = {server = true}`; starts sync only when URL, token, HTTP API available.
 
 - [ ] **Step 1: Write failing Lua tests**
 
 `test_controls.lua`:
 ```lua
 -- stub core with log capture
-local Controls = dofile("mod/luantibridge/controls.lua")
+local Controls = dofile("mod/mqttbridge/controls.lua")
 local c = Controls.new(core)
 assert(c:count() == 0)
 local ok, err = c:register_switch("porch", {label="Porch", get=function() return true end, set=function(v) end})
@@ -1251,7 +1251,7 @@ Exact assertions:
 - `run_once()` maybe call directly; ensure timer single flight.
 
 `test_init.lua`:
-- Load `init.lua` with stub core settings: missing url logs error and does not schedule HTTP; controls/store still initialized? At minimum logs message containing `luantibridge.url` and returns; if http API nil logs error.
+- Load `init.lua` with stub core settings: missing url logs error and does not schedule HTTP; controls/store still initialized? At minimum logs message containing `mqttbridge.url` and returns; if http API nil logs error.
 - Chat command registration captured with `privs.server == true`; invoking function calls store:reset_uuid (stub), updates sync world uuid, sends chat message; old and new UUID strings appear.
 - When settings valid, `core.after` scheduled (via Sync:start).
 
@@ -1288,18 +1288,18 @@ Expected: FAIL for missing files/assertions.
 - `setting(name, default)` uses `core.settings:get(name)`; empty/nil -> default.
 - Create `store = Store.new(core)`, `controls = Controls.new(core)`.
 - Placeholder comment `-- blocks are loaded here in a later task` before checking HTTP; Task 12 inserts blocks there so blocks work even when HTTP config missing.
-- HTTP config: `local http = core.request_http_api()`; base_url/token trimmed? token not trim; `service_url = setting("luantibridge.url", "")`; `token = setting("luantibridge.token", "")`; `interval = tonumber(setting("luantibridge.interval","2")) or 2; clamp 1..10`.
-- If url/token empty: `core.log("error", "[luantibridge] luantibridge.url and luantibridge.token are required.")`; return (blocks already loaded). If `not http`: log error containing `secure.http_mods`; return.
+- HTTP config: `local http = core.request_http_api()`; base_url/token trimmed? token not trim; `service_url = setting("mqttbridge.url", "")`; `token = setting("mqttbridge.token", "")`; `interval = tonumber(setting("mqttbridge.interval","2")) or 2; clamp 1..10`.
+- If url/token empty: `core.log("error", "[mqttbridge] mqttbridge.url and mqttbridge.token are required.")`; return (blocks already loaded). If `not http`: log error containing `secure.http_mods`; return.
 - Create `api = Api.new(core, http, url, token)`; `world_name = core.get_worldpath():match("([^/\\]+)$") or "world"`; `sync = Sync.new(core, api, controls, {world_uuid=store:get_uuid(), session_id=Store.make_uuid(core), world_name=world_name, mod_version="0.1.0", interval=interval})`; `sync:start()`.
 - Chat command registered regardless of HTTP config? Yes reset command useful; register after sync maybe sync variable upvalue nil; function:
 ```
-core.register_chatcommand("luantibridge_reset_uuid", {
+core.register_chatcommand("mqttbridge_reset_uuid", {
   params = "", description = "Assign a new bridge UUID to this world",
   privs = {server = true},
   func = function(name, param)
     local old, new = store:reset_uuid()
     if sync then sync:set_world_uuid(new) end
-    local message = "[luantibridge] UUID reset: " .. old .. " -> " .. new
+    local message = "[mqttbridge] UUID reset: " .. old .. " -> " .. new
     if core.chat_send_player then core.chat_send_player(name, message) end
     return true, message
   end,
@@ -1316,7 +1316,7 @@ Expected: all pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add mod/luantibridge/controls.lua mod/luantibridge/sync.lua mod/luantibridge/init.lua tests/mod/test_controls.lua tests/mod/test_sync.lua tests/mod/test_init.lua tests/test_mod_lua.py
+git add mod/mqttbridge/controls.lua mod/mqttbridge/sync.lua mod/mqttbridge/init.lua tests/mod/test_controls.lua tests/mod/test_sync.lua tests/mod/test_init.lua tests/test_mod_lua.py
 git commit -m "feat: add mod control registry, sync loop and reset command"
 ```
 
@@ -1325,8 +1325,8 @@ git commit -m "feat: add mod control registry, sync loop and reset command"
 ### Task 12: Bridge-Owned Block Nodes, Textures, and In-Game Actions
 
 **Files:**
-- Create: `mod/luantibridge/blocks.lua`, `mod/luantibridge/textures/{lever_off,lever_on,lamp_off,lamp_on,blinds_closed,blinds_open,button_off,button_on}.png`, `scripts/make_textures.py`, `tests/mod/test_blocks.lua`, `tests/test_assets.py`
-- Modify: `mod/luantibridge/init.lua`, `tests/test_mod_lua.py`
+- Create: `mod/mqttbridge/blocks.lua`, `mod/mqttbridge/textures/{lever_off,lever_on,lamp_off,lamp_on,blinds_closed,blinds_open,button_off,button_on}.png`, `scripts/make_textures.py`, `tests/mod/test_blocks.lua`, `tests/test_assets.py`
+- Modify: `mod/mqttbridge/init.lua`, `tests/test_mod_lua.py`
 - Test: `tests/mod/test_blocks.lua`, `tests/test_assets.py`
 
 **Interfaces:**
@@ -1334,7 +1334,7 @@ git commit -m "feat: add mod control registry, sync loop and reset command"
 - Produces:
   - `blocks.lua`: `Blocks.new(core, controls, store, modpath, mesecons_adapter)` (5th arg may be nil; Mesecons task 13 passes adapter) returning blocks object. Exposed helpers `blocks.block_id(pos) -> string`, `blocks:apply_action(control_id, action) -> boolean`, `blocks:set_state(pos, state) -> boolean`. Internal node callbacks use these.
   - `init.lua` loads blocks after controls and before HTTP checks: `local Blocks = dofile(...); local blocks = Blocks.new(core, controls, store, modpath, nil)`.
-  - Node names exactly: `luantibridge:lever_off`, `luantibridge:lever_on`, `luantibridge:lamp_off`, `luantibridge:lamp_on`, `luantibridge:blinds_closed`, `luantibridge:blinds_open`, `luantibridge:button_off`, `luantibridge:button_on`.
+  - Node names exactly: `mqttbridge:lever_off`, `mqttbridge:lever_on`, `mqttbridge:lamp_off`, `mqttbridge:lamp_on`, `mqttbridge:blinds_closed`, `mqttbridge:blinds_open`, `mqttbridge:button_off`, `mqttbridge:button_on`.
 
 - [ ] **Step 1: Write failing asset and block tests**
 
@@ -1350,7 +1350,7 @@ NAMES = ["lever_off", "lever_on", "lamp_off", "lamp_on", "blinds_closed", "blind
 def test_texture_files_are_distinct_16x16_pngs():
     blobs = []
     for name in NAMES:
-        path = ROOT / "mod/luantibridge/textures" / f"{name}.png"
+        path = ROOT / "mod/mqttbridge/textures" / f"{name}.png"
         data = path.read_bytes()
         assert data[:8] == b"\x89PNG\r\n\x1a\n"
         width, height = struct.unpack(">II", data[16:24])
@@ -1363,7 +1363,7 @@ def test_texture_files_are_distinct_16x16_pngs():
 - Stub core node registry: `register_node(name, def)` captures; `get_node_or_nil(pos)`, `set_node`, `swap_node`, `get_node`, `remove_node`, `get_item_group`? need only used. `after` captures jobs; `register_lbm` captures callback; `get_modpath`; `log`; `chat_send_player`; `get_worldpath`; mod storage. Load `store.lua`, `controls.lua`, `blocks.lua`; create blocks.
 - Assert 8 node names registered; resting nodes (lever_off, lamp_off, blinds_closed, button_off) not marked `not_in_creative_inventory`; other four marked in groups (`groups.not_in_creative_inventory == 1`); `drop` from each state points to resting node; textures references contain exact texture filenames (node def `tiles` includes `"lever_off.png"` etc.); lamp_on `light_source == 14`, lamp_off not 14; blinds_open `light_propagates == true`, blinds_closed not true (or false). All defs have after_place_node, after_dig_node, on_rightclick, on_place.
 - `block_id` encoding: `{x=-10,y=64,z=-3}` -> `"b_m10_64_m3"`; `{x=8,y=64,z=2}` -> `"b_8_64_2"`.
-- Place lever at `{x=10,y=64,z=3}`: simulate node placed (`luantibridge:lever_off`), call `after_place_node(pos, placer, itemstack, pointed_thing)`; assert controls snapshot contains entry id `b_10_64_3`, kind `"lever"`, label `"Lever (10, 64, 3)"`, state false; store registry persisted.
+- Place lever at `{x=10,y=64,z=3}`: simulate node placed (`mqttbridge:lever_off`), call `after_place_node(pos, placer, itemstack, pointed_thing)`; assert controls snapshot contains entry id `b_10_64_3`, kind `"lever"`, label `"Lever (10, 64, 3)"`, state false; store registry persisted.
 - Right-click lever: call `on_rightclick(pos, node, clicker, itemstack, pointed_thing)`; node swaps to `lever_on` preserving `param2`; controls state true; store state true; returns itemstack; second click back.
 - Lamp right-click on/off; blinds right-click toggles between closed (false) and open (true); button: right-click from button_off swaps to button_on and schedules `core.after(1, fn)`; second click while on does nothing; run scheduled fn after node still button_on -> swaps back off; if button dug/swapped before timer, callback does not overwrite non-button node.
 - Apply action validation:
@@ -1385,23 +1385,23 @@ Expected: FAIL missing textures/blocks.
 Textures: write `scripts/make_textures.py` using only stdlib (`struct`, `zlib`) to emit 8 distinct 16x16 PNGs. Use simple per-block palettes/patterns (lever: gray base with green/red indicator; lamp: dark/light warm glass; blinds: horizontal slats light/dark; button: round button; on/off states visibly different). Run `python scripts/make_textures.py` and commit PNGs.
 
 `blocks.lua`:
-- Node definitions exact names/properties described above. Use `core.register_node(name, def)`. `on_place(itemstack, placer, pointed_thing)`: if `controls:count() >= 128` then `core.log("warning", "[luantibridge] control limit reached")`; return itemstack unchanged; else return `core.item_place(itemstack, placer, pointed_thing)`. Note stub core has `item_place`.
+- Node definitions exact names/properties described above. Use `core.register_node(name, def)`. `on_place(itemstack, placer, pointed_thing)`: if `controls:count() >= 128` then `core.log("warning", "[mqttbridge] control limit reached")`; return itemstack unchanged; else return `core.item_place(itemstack, placer, pointed_thing)`. Note stub core has `item_place`.
 - State helpers: map node/state for each kind; `set_state(pos, state)`: get node; determine new node name; call `core.swap_node(pos, {name=newname, param2=node.param2})`; update `controls:set_block_state(id, normalized_state)` and `store:set_block_state(id, normalized_state)`; for lever/lamp normalized state = bool; blinds bool true=open=false closed; button not passed to set_state except pulse functions? Define separate pulse.
 - Registration on place: id = block_id(pos), kind from node name, label kind label (`Lever`, `Lamp`, `Blinds`, `Button`) + `" (<x>, <y>, <z>)"`; `controls:register_block(id, kind, label, function(action) return blocks:apply_action(id, action) end)`; if fails due limit after placement, swap back? `on_place` prevents; if duplicate maybe unregister? Then store record with state (false for resting). Ensure `after_place_node` registers state and store.
 - `after_dig_node(pos)`: id; controls:unregister_block(id); store:remove_block(id).
 - Apply action:
   - decode id -> coordinates; verify pattern; `node = core.get_node_or_nil(pos)`; nil -> false.
-  - Determine kind/state from current node name (must start with `luantibridge:` and belong to stored kind? If node is non-bridge -> false).
+  - Determine kind/state from current node name (must start with `mqttbridge:` and belong to stored kind? If node is non-bridge -> false).
   - Stateful action map:
     - lever/lamp: on -> true, off -> false
     - blinds: open -> true, close -> false
   - If action unsupported for kind -> false; desired == current -> update registry state and return true (idempotent, no swap required); else `set_state(pos, desired)` return true.
-  - Button: action must `"press"`; if node is `button_off`: swap to `button_on`, ensure controls/store block record exists (register if needed with state false), `core.after(1, function() local n=core.get_node_or_nil(pos); if n and n.name=="luantibridge:button_on" then core.swap_node(pos,{name="luantibridge:button_off", param2=n.param2}); end end)`; return true. If node is `button_on`: return true (already pulsing; no extra timer). If unknown/non-button -> false.
+  - Button: action must `"press"`; if node is `button_off`: swap to `button_on`, ensure controls/store block record exists (register if needed with state false), `core.after(1, function() local n=core.get_node_or_nil(pos); if n and n.name=="mqttbridge:button_on" then core.swap_node(pos,{name="mqttbridge:button_off", param2=n.param2}); end end)`; return true. If node is `button_on`: return true (already pulsing; no extra timer). If unknown/non-button -> false.
 - Right-click:
   - For stateful read current state; `set_state(pos, not current)`; return itemstack.
   - Button: if button_off call pulse via apply action `"press"`; if on return itemstack.
 - LBM:
-  - register_lbm `{name="luantibridge:refresh", nodenames={all 8}, run_at_every_load=true, action=function(pos,node) ... end}`.
+  - register_lbm `{name="mqttbridge:refresh", nodenames={all 8}, run_at_every_load=true, action=function(pos,node) ... end}`.
   - On action: derive kind/state; if kind button and node.name == button_on: swap node to button_off (reset stuck pulse on load) before register; ensure block record exists via controls:register_block (ignore duplicate); `controls:set_block_state(id, state)` for stateful; `store:set_block(id, kind, state)`; for button store state false.
   - During `Blocks.new`, iterate `store:get_blocks()` sorted by id; register each against controls with apply closure/state; stored entries valid only for known kinds; skip invalid. Needs decode positions not required for controls state; apply uses id decode.
 - `block_id` helper exported; parsing coordinates helper local.
@@ -1416,7 +1416,7 @@ Expected: all pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add mod/luantibridge/blocks.lua mod/luantibridge/textures mod/luantibridge/init.lua scripts/make_textures.py tests/mod/test_blocks.lua tests/test_assets.py tests/test_mod_lua.py
+git add mod/mqttbridge/blocks.lua mod/mqttbridge/textures mod/mqttbridge/init.lua scripts/make_textures.py tests/mod/test_blocks.lua tests/test_assets.py tests/test_mod_lua.py
 git commit -m "feat: add bridge-owned interactive blocks and textures"
 ```
 
@@ -1425,8 +1425,8 @@ git commit -m "feat: add bridge-owned interactive blocks and textures"
 ### Task 13: Optional Mesecons Hooks
 
 **Files:**
-- Create: `mod/luantibridge/mesecons.lua`, `tests/mod/test_mesecons.lua`
-- Modify: `mod/luantibridge/init.lua`, `mod/luantibridge/blocks.lua`, `tests/test_mod_lua.py`
+- Create: `mod/mqttbridge/mesecons.lua`, `tests/mod/test_mesecons.lua`
+- Modify: `mod/mqttbridge/init.lua`, `mod/mqttbridge/blocks.lua`, `tests/test_mod_lua.py`
 - Test: `tests/mod/test_mesecons.lua`
 
 **Interfaces:**
@@ -1476,7 +1476,7 @@ Expected: all pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add mod/luantibridge/mesecons.lua mod/luantibridge/blocks.lua mod/luantibridge/init.lua tests/mod/test_mesecons.lua tests/test_mod_lua.py
+git add mod/mqttbridge/mesecons.lua mod/mqttbridge/blocks.lua mod/mqttbridge/init.lua tests/mod/test_mesecons.lua tests/test_mod_lua.py
 git commit -m "feat: add optional mesecons hooks for bridge blocks"
 ```
 
@@ -1502,15 +1502,15 @@ import subprocess
 def test_install_script_copies_mod_and_prints_config(tmp_path):
     game = tmp_path / "game"; game.mkdir()
     result = subprocess.run(["bash", "scripts/install_mod.sh", str(game)], check=True, capture_output=True, text=True)
-    target = game / "mods" / "luantibridge"
+    target = game / "mods" / "mqttbridge"
     assert (target / "mod.conf").exists()
     assert (target / "init.lua").exists()
     assert (target / "blocks.lua").exists()
     assert (target / "textures" / "lamp_on.png").exists()
     assert "secure.http_mods" in result.stdout
-    assert "luantibridge.url" in result.stdout
-    assert "luantibridge.token" in result.stdout
-    assert "load_mod_luantibridge = true" in result.stdout
+    assert "mqttbridge.url" in result.stdout
+    assert "mqttbridge.token" in result.stdout
+    assert "load_mod_mqttbridge = true" in result.stdout
 
 
 def test_install_script_requires_argument():
@@ -1523,7 +1523,7 @@ def test_install_script_requires_argument():
 - `Dockerfile` contains `FROM python:3.12-slim`, copies `src`, runs `pip install --no-cache-dir .`, exposes `8080`, and CMD starts `uvicorn luanti_bridge.main:app` on `0.0.0.0:8080`; `pyproject.toml` source package data includes `static/*`.
 - `docker-compose.yml` defines service using `build: .`, volume `./data:/data`, `env_file` or environment mapping including `BRIDGE_TOKEN`, `ADMIN_TOKEN`, `DB_PATH=/data/bridge.db`, and a port mapping for `8080`; does not contain real secrets.
 - `.env.example` lists every environment variable from Global Constraints and no real secrets (dummy tokens clearly labelled `change-me`).
-- `README.md` contains sections/strings: "Requirements", "MQTT broker", "Bridge service", "Install the mod", "Blocks", `/giveme luantibridge:lever_off`, `luantibridge:lamp_off`, `luantibridge:blinds_closed`, `luantibridge:button_off`, "Virtual switches", `register_switch`, "Mesecons", "Home Assistant", "Backup", "Security", and compatibility targets `Luanti 5.8`, `Home Assistant 2024.1`, `Python 3.12`. Also includes manual smoke steps from spec acceptance (place blocks, toggle, dig cleanup, restart, block/unblock). Test uses substring checks.
+- `README.md` contains sections/strings: "Requirements", "MQTT broker", "Bridge service", "Install the mod", "Blocks", `/giveme mqttbridge:lever_off`, `mqttbridge:lamp_off`, `mqttbridge:blinds_closed`, `mqttbridge:button_off`, "Virtual switches", `register_switch`, "Mesecons", "Home Assistant", "Backup", "Security", and compatibility targets `Luanti 5.8`, `Home Assistant 2024.1`, `Python 3.12`. Also includes manual smoke steps from spec acceptance (place blocks, toggle, dig cleanup, restart, block/unblock). Test uses substring checks.
 
 - [ ] **Step 2: Run tests and verify failure**
 
@@ -1534,16 +1534,16 @@ Expected: FAIL missing files.
 
 - `Dockerfile` as above; `EXPOSE 8080`; `ENV DB_PATH=/data/bridge.db PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1`; copy `pyproject.toml README.md` and `src`; install; CMD uvicorn `luanti_bridge.main:app --host 0.0.0.0 --port 8080`.
 - `.dockerignore`: `.git`, `.venv`, `__pycache__`, `tests`, `mod`, `docs`, `data`, `*.egg-info`, `.pytest_cache`.
-- `docker-compose.yml`: service `luanti-bridge`, `build: .`, `restart: unless-stopped`, `ports: ["8080:8080"]`, `volumes: ["./data:/data"]`, `env_file: .env`, environment `DB_PATH: /data/bridge.db`; comment that production should terminate TLS at a reverse proxy and point mod `luantibridge.url` at HTTPS URL. Include commented example of exposing through reverse proxy? Plain comments enough.
+- `docker-compose.yml`: service `luanti-bridge`, `build: .`, `restart: unless-stopped`, `ports: ["8080:8080"]`, `volumes: ["./data:/data"]`, `env_file: .env`, environment `DB_PATH: /data/bridge.db`; comment that production should terminate TLS at a reverse proxy and point mod `mqttbridge.url` at HTTPS URL. Include commented example of exposing through reverse proxy? Plain comments enough.
 - `.env.example`: all vars with safe example values and placeholders `change-me`.
-- `scripts/install_mod.sh`: same style as timeboxd script; requires one game-dir arg; copies `mod/luantibridge` to `<game>/mods/luantibridge` (remove target first); prints minetest.conf lines:
+- `scripts/install_mod.sh`: same style as timeboxd script; requires one game-dir arg; copies `mod/mqttbridge` to `<game>/mods/mqttbridge` (remove target first); prints minetest.conf lines:
 ```ini
-secure.http_mods = luantibridge
-luantibridge.url = https://bridge.example.lan
-luantibridge.token = <BRIDGE_TOKEN>
-luantibridge.interval = 2
+secure.http_mods = mqttbridge
+mqttbridge.url = https://bridge.example.lan
+mqttbridge.token = <BRIDGE_TOKEN>
+mqttbridge.interval = 2
 # Existing worlds: world.mt
-load_mod_luantibridge = true
+load_mod_mqttbridge = true
 ```
 - `README.md`: full operator guide covering:
   - Overview of bridge + mod + broker + HA.

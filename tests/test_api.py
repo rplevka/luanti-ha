@@ -67,7 +67,7 @@ def test_healthz_and_admin_page(client):
     html = response.text
     for needle in (
         "sessionStorage",
-        "luantibridge_admin_token",
+        "mqttbridge_admin_token",
         "/admin/worlds",
         "/unblock",
         "DELETE",

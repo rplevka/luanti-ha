@@ -1,32 +1,32 @@
 local Stub = dofile("tests/mod/stub_core.lua")
-local Store = dofile("mod/luantibridge/store.lua")
-local Controls = dofile("mod/luantibridge/controls.lua")
-local Blocks = dofile("mod/luantibridge/blocks.lua")
-local Mesecons = dofile("mod/luantibridge/mesecons.lua")
+local Store = dofile("mod/mqttbridge/store.lua")
+local Controls = dofile("mod/mqttbridge/controls.lua")
+local Blocks = dofile("mod/mqttbridge/blocks.lua")
+local Mesecons = dofile("mod/mqttbridge/mesecons.lua")
 
 local ALL_NAMES = {
-    "luantibridge:lever_off",
-    "luantibridge:lever_on",
-    "luantibridge:lamp_off",
-    "luantibridge:lamp_on",
-    "luantibridge:blinds_closed",
-    "luantibridge:blinds_open",
-    "luantibridge:button_off",
-    "luantibridge:button_on",
+    "mqttbridge:lever_off",
+    "mqttbridge:lever_on",
+    "mqttbridge:lamp_off",
+    "mqttbridge:lamp_on",
+    "mqttbridge:blinds_closed",
+    "mqttbridge:blinds_open",
+    "mqttbridge:button_off",
+    "mqttbridge:button_on",
 }
 
 local RECEPTOR_NAMES = {
-    "luantibridge:lever_off",
-    "luantibridge:lever_on",
-    "luantibridge:button_off",
-    "luantibridge:button_on",
+    "mqttbridge:lever_off",
+    "mqttbridge:lever_on",
+    "mqttbridge:button_off",
+    "mqttbridge:button_on",
 }
 
 local EFFECTOR_NAMES = {
-    "luantibridge:lamp_off",
-    "luantibridge:lamp_on",
-    "luantibridge:blinds_closed",
-    "luantibridge:blinds_open",
+    "mqttbridge:lamp_off",
+    "mqttbridge:lamp_on",
+    "mqttbridge:blinds_closed",
+    "mqttbridge:blinds_open",
 }
 
 local function pos_key(pos)
@@ -88,7 +88,7 @@ local function make_core()
         if name == "mesecons" then
             return core.mesecons_path
         end
-        return "mod/luantibridge"
+        return "mod/mqttbridge"
     end
     return core
 end
@@ -172,7 +172,7 @@ local function make_world(adapter)
     local core = make_core()
     local store = Store.new(core)
     local controls = Controls.new(core)
-    local blocks = Blocks.new(core, controls, store, "mod/luantibridge", adapter)
+    local blocks = Blocks.new(core, controls, store, "mod/mqttbridge", adapter)
     return core, store, controls, blocks
 end
 
@@ -348,10 +348,10 @@ with_global_mesecon(mesecon_stub, function()
     end
 
     local expected_receptor_state = {
-        ["luantibridge:lever_off"] = mesecon_stub.state.off,
-        ["luantibridge:lever_on"] = mesecon_stub.state.on,
-        ["luantibridge:button_off"] = mesecon_stub.state.off,
-        ["luantibridge:button_on"] = mesecon_stub.state.on,
+        ["mqttbridge:lever_off"] = mesecon_stub.state.off,
+        ["mqttbridge:lever_on"] = mesecon_stub.state.on,
+        ["mqttbridge:button_off"] = mesecon_stub.state.off,
+        ["mqttbridge:button_on"] = mesecon_stub.state.on,
     }
     for _, name in ipairs(RECEPTOR_NAMES) do
         local def = core.registered_nodes[name]
@@ -381,14 +381,14 @@ with_global_mesecon(mesecon_stub, function()
 
     -- Lever right-click and action call receptor_on/receptor_off with new node
     local lever_pos = {x = 10, y = 64, z = 3}
-    core.set_node(lever_pos, {name = "luantibridge:lever_off", param2 = 5})
-    local lever_def = core.registered_nodes["luantibridge:lever_off"]
+    core.set_node(lever_pos, {name = "mqttbridge:lever_off", param2 = 5})
+    local lever_def = core.registered_nodes["mqttbridge:lever_off"]
     lever_def.after_place_node(lever_pos, nil, nil, nil)
     local itemstack = {name = "hand"}
     local on_before = #capture.receptor_on_calls
     local off_before = #capture.receptor_off_calls
     lever_def.on_rightclick(lever_pos, core.get_node_or_nil(lever_pos), nil, itemstack, nil)
-    assert(node_name(core, lever_pos) == "luantibridge:lever_on")
+    assert(node_name(core, lever_pos) == "mqttbridge:lever_on")
     assert(#capture.receptor_on_calls == on_before + 1, "lever on must call receptor_on")
     local on_call = capture.receptor_on_calls[#capture.receptor_on_calls]
     assert(on_call.pos.x == lever_pos.x and on_call.pos.y == lever_pos.y
@@ -398,7 +398,7 @@ with_global_mesecon(mesecon_stub, function()
         "default-rules mode must not query buttonlike_get")
 
     lever_def.on_rightclick(lever_pos, core.get_node_or_nil(lever_pos), nil, itemstack, nil)
-    assert(node_name(core, lever_pos) == "luantibridge:lever_off")
+    assert(node_name(core, lever_pos) == "mqttbridge:lever_off")
     assert(#capture.receptor_off_calls == off_before + 1, "lever off must call receptor_off")
     local off_call = capture.receptor_off_calls[#capture.receptor_off_calls]
     assert(off_call.pos.x == lever_pos.x and off_call.pos.y == lever_pos.y
@@ -417,14 +417,14 @@ with_global_mesecon(mesecon_stub, function()
 
     -- Button right-click calls receptor_on, then timer off calls receptor_off
     local button_pos = {x = 3, y = 64, z = 1}
-    core.set_node(button_pos, {name = "luantibridge:button_off", param2 = 2})
-    local button_def = core.registered_nodes["luantibridge:button_off"]
+    core.set_node(button_pos, {name = "mqttbridge:button_off", param2 = 2})
+    local button_def = core.registered_nodes["mqttbridge:button_off"]
     button_def.after_place_node(button_pos, nil, nil, nil)
     on_before = #capture.receptor_on_calls
     off_before = #capture.receptor_off_calls
     local jobs_before = #core.jobs
     button_def.on_rightclick(button_pos, core.get_node_or_nil(button_pos), nil, itemstack, nil)
-    assert(node_name(core, button_pos) == "luantibridge:button_on")
+    assert(node_name(core, button_pos) == "mqttbridge:button_on")
     assert(#core.jobs == jobs_before + 1)
     assert(core.jobs[#core.jobs].delay == 1)
     assert(#capture.receptor_on_calls == on_before + 1,
@@ -434,7 +434,7 @@ with_global_mesecon(mesecon_stub, function()
     assert_default_rules(button_on_call.rules)
 
     core.jobs[#core.jobs].fn()
-    assert(node_name(core, button_pos) == "luantibridge:button_off")
+    assert(node_name(core, button_pos) == "mqttbridge:button_off")
     assert(#capture.receptor_off_calls == off_before + 1,
         "button timer must call receptor_off")
     local button_off_call = capture.receptor_off_calls[#capture.receptor_off_calls]
@@ -442,12 +442,12 @@ with_global_mesecon(mesecon_stub, function()
 
     -- LBM reset of stuck button_on calls receptor_off after swap
     local lbm_pos = {x = 4, y = 64, z = 9}
-    core.set_node(lbm_pos, {name = "luantibridge:button_on", param2 = 3})
+    core.set_node(lbm_pos, {name = "mqttbridge:button_on", param2 = 3})
     off_before = #capture.receptor_off_calls
-    local lbm = core.lbms["luantibridge:refresh"]
+    local lbm = core.lbms["mqttbridge:refresh"]
     assert(lbm ~= nil, "refresh LBM must be registered")
-    lbm.action(lbm_pos, {name = "luantibridge:button_on", param2 = 3})
-    assert(node_name(core, lbm_pos) == "luantibridge:button_off")
+    lbm.action(lbm_pos, {name = "mqttbridge:button_on", param2 = 3})
+    assert(node_name(core, lbm_pos) == "mqttbridge:button_off")
     assert(#capture.receptor_off_calls == off_before + 1,
         "LBM button reset must call receptor_off")
 
@@ -457,20 +457,20 @@ with_global_mesecon(mesecon_stub, function()
     off_before = #capture.receptor_off_calls
 
     local lamp_pos = {x = 12, y = 64, z = 5}
-    ecore.set_node(lamp_pos, {name = "luantibridge:lamp_off", param2 = 0})
-    ecore.registered_nodes["luantibridge:lamp_off"].after_place_node(lamp_pos, nil, nil, nil)
+    ecore.set_node(lamp_pos, {name = "mqttbridge:lamp_off", param2 = 0})
+    ecore.registered_nodes["mqttbridge:lamp_off"].after_place_node(lamp_pos, nil, nil, nil)
     assert(find_entry(econtrols:snapshot(), "b_12_64_5").state == false)
-    local lamp_off_effect = ecore.registered_nodes["luantibridge:lamp_off"].mesecons.effector
+    local lamp_off_effect = ecore.registered_nodes["mqttbridge:lamp_off"].mesecons.effector
     lamp_off_effect.action_on(lamp_pos, ecore.get_node_or_nil(lamp_pos))
-    assert(node_name(ecore, lamp_pos) == "luantibridge:lamp_on",
+    assert(node_name(ecore, lamp_pos) == "mqttbridge:lamp_on",
         "lamp effector action_on must switch lamp on")
     assert(find_entry(econtrols:snapshot(), "b_12_64_5").state == true,
         "lamp action_on must update controls snapshot")
     assert(estore:get_blocks()["b_12_64_5"].state == true,
         "lamp action_on must update store")
-    local lamp_on_effect = ecore.registered_nodes["luantibridge:lamp_on"].mesecons.effector
+    local lamp_on_effect = ecore.registered_nodes["mqttbridge:lamp_on"].mesecons.effector
     lamp_on_effect.action_off(lamp_pos, ecore.get_node_or_nil(lamp_pos))
-    assert(node_name(ecore, lamp_pos) == "luantibridge:lamp_off",
+    assert(node_name(ecore, lamp_pos) == "mqttbridge:lamp_off",
         "lamp effector action_off must switch lamp off")
     assert(find_entry(econtrols:snapshot(), "b_12_64_5").state == false,
         "lamp action_off must update controls snapshot")
@@ -478,20 +478,20 @@ with_global_mesecon(mesecon_stub, function()
         "lamp action_off must update store")
 
     local blinds_pos = {x = 5, y = 64, z = -2}
-    ecore.set_node(blinds_pos, {name = "luantibridge:blinds_closed", param2 = 0})
-    ecore.registered_nodes["luantibridge:blinds_closed"].after_place_node(blinds_pos, nil, nil, nil)
+    ecore.set_node(blinds_pos, {name = "mqttbridge:blinds_closed", param2 = 0})
+    ecore.registered_nodes["mqttbridge:blinds_closed"].after_place_node(blinds_pos, nil, nil, nil)
     assert(find_entry(econtrols:snapshot(), "b_5_64_m2").state == false)
-    local blinds_closed_effect = ecore.registered_nodes["luantibridge:blinds_closed"].mesecons.effector
+    local blinds_closed_effect = ecore.registered_nodes["mqttbridge:blinds_closed"].mesecons.effector
     blinds_closed_effect.action_on(blinds_pos, ecore.get_node_or_nil(blinds_pos))
-    assert(node_name(ecore, blinds_pos) == "luantibridge:blinds_open",
+    assert(node_name(ecore, blinds_pos) == "mqttbridge:blinds_open",
         "blinds effector action_on must open blinds")
     assert(find_entry(econtrols:snapshot(), "b_5_64_m2").state == true,
         "blinds action_on must update controls snapshot")
     assert(estore:get_blocks()["b_5_64_m2"].state == true,
         "blinds action_on must update store")
-    local blinds_open_effect = ecore.registered_nodes["luantibridge:blinds_open"].mesecons.effector
+    local blinds_open_effect = ecore.registered_nodes["mqttbridge:blinds_open"].mesecons.effector
     blinds_open_effect.action_off(blinds_pos, ecore.get_node_or_nil(blinds_pos))
-    assert(node_name(ecore, blinds_pos) == "luantibridge:blinds_closed",
+    assert(node_name(ecore, blinds_pos) == "mqttbridge:blinds_closed",
         "blinds effector action_off must close blinds")
     assert(find_entry(econtrols:snapshot(), "b_5_64_m2").state == false,
         "blinds action_off must update controls snapshot")
@@ -510,18 +510,18 @@ with_global_mesecon(nil, function()
     local store = Store.new(core)
     local controls = Controls.new(core)
     assert(Mesecons.detect(core) == nil)
-    local blocks = Blocks.new(core, controls, store, "mod/luantibridge", Mesecons.detect(core))
+    local blocks = Blocks.new(core, controls, store, "mod/mqttbridge", Mesecons.detect(core))
     for _, name in ipairs(ALL_NAMES) do
         assert(core.registered_nodes[name].mesecons == nil,
             name .. " must have no mesecons field without adapter")
     end
     local pos = {x = 1, y = 64, z = 1}
-    core.set_node(pos, {name = "luantibridge:lever_off", param2 = 0})
-    local def = core.registered_nodes["luantibridge:lever_off"]
+    core.set_node(pos, {name = "mqttbridge:lever_off", param2 = 0})
+    local def = core.registered_nodes["mqttbridge:lever_off"]
     def.after_place_node(pos, nil, nil, nil)
     local itemstack = {name = "hand"}
     def.on_rightclick(pos, core.get_node_or_nil(pos), nil, itemstack, nil)
-    assert(node_name(core, pos) == "luantibridge:lever_on",
+    assert(node_name(core, pos) == "mqttbridge:lever_on",
         "blocks must still toggle without mesecons")
     assert(find_entry(controls:snapshot(), "b_1_64_1").state == true)
 end)
@@ -541,15 +541,15 @@ with_global_mesecon(make_mesecon({}), function()
         if name == "mesecons" then
             return "/mods/mesecons"
         end
-        return "mod/luantibridge"
+        return "mod/mqttbridge"
     end
     rawset(_G, "core", init_core)
-    rawset(_G, "luantibridge", nil)
-    dofile("mod/luantibridge/init.lua")
-    local lever_def = init_core.registered_nodes["luantibridge:lever_off"]
+    rawset(_G, "mqttbridge", nil)
+    dofile("mod/mqttbridge/init.lua")
+    local lever_def = init_core.registered_nodes["mqttbridge:lever_off"]
     assert(lever_def ~= nil and lever_def.mesecons ~= nil and lever_def.mesecons.receptor ~= nil,
         "init must pass detected mesecons adapter to Blocks.new")
-    local lamp_def = init_core.registered_nodes["luantibridge:lamp_off"]
+    local lamp_def = init_core.registered_nodes["mqttbridge:lamp_off"]
     assert(lamp_def ~= nil and lamp_def.mesecons ~= nil and lamp_def.mesecons.effector ~= nil,
         "init must register effector fields when mesecons detected")
 end)

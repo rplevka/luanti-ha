@@ -1,4 +1,4 @@
--- HTTP client for the luantibridge sync endpoint.
+-- HTTP client for the mqttbridge sync endpoint.
 
 local M = {}
 
@@ -37,7 +37,7 @@ function Api:sync(world_uuid, payload, callback)
         finished = true
         local ok = pcall(callback, data, err)
         if not ok and type(self.core.log) == "function" then
-            pcall(self.core.log, "warning", "[luantibridge] sync callback failed")
+            pcall(self.core.log, "warning", "[mqttbridge] sync callback failed")
         end
     end
     local fetch_ok = pcall(self.http.fetch, request, function(response)

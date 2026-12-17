@@ -1,4 +1,4 @@
-local Sync = dofile("mod/luantibridge/sync.lua")
+local Sync = dofile("mod/mqttbridge/sync.lua")
 
 local function new_core(opts)
     opts = opts or {}

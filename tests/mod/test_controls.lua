@@ -1,5 +1,5 @@
 local Stub = dofile("tests/mod/stub_core.lua")
-local Controls = dofile("mod/luantibridge/controls.lua")
+local Controls = dofile("mod/mqttbridge/controls.lua")
 
 local function count_warnings(core)
     local count = 0

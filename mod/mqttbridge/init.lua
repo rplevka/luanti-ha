@@ -1,6 +1,6 @@
--- Entry point for the luantibridge Luanti mod.
+-- Entry point for the mqttbridge Luanti mod.
 
-local modname = "luantibridge"
+local modname = "mqttbridge"
 if type(core.get_current_modname) == "function" then
     local ok, value = pcall(core.get_current_modname)
     if ok and type(value) == "string" and value ~= "" then
@@ -65,10 +65,10 @@ local controls = Controls.new(core)
 local mesecons = Mesecons.detect(core)
 local blocks = Blocks.new(core, controls, store, modpath, mesecons)
 
-local public = rawget(_G, "luantibridge")
+local public = rawget(_G, "mqttbridge")
 if type(public) ~= "table" then
     public = {}
-    rawset(_G, "luantibridge", public)
+    rawset(_G, "mqttbridge", public)
 end
 function public.register_switch(id, def)
     return controls:register_switch(id, def)
@@ -78,16 +78,16 @@ function public.unregister_switch(id)
 end
 
 local sync = nil
-local service_url = setting("luantibridge.url", "")
-local token = setting("luantibridge.token", "")
+local service_url = setting("mqttbridge.url", "")
+local token = setting("mqttbridge.token", "")
 
 if service_url == "" or token == "" then
-    core.log("error", "[luantibridge] luantibridge.url and luantibridge.token are required.")
+    core.log("error", "[mqttbridge] mqttbridge.url and mqttbridge.token are required.")
 else
     if http == nil then
-        core.log("error", "[luantibridge] HTTP API unavailable; add luantibridge to secure.http_mods to enable bridge sync.")
+        core.log("error", "[mqttbridge] HTTP API unavailable; add mqttbridge to secure.http_mods to enable bridge sync.")
     else
-        local raw_interval = setting("luantibridge.interval", "2")
+        local raw_interval = setting("mqttbridge.interval", "2")
         local interval = tonumber(raw_interval) or 2
         if interval < 0.25 then
             interval = 0.25
@@ -115,7 +115,7 @@ else
             world_uuid = store:get_uuid(),
             session_id = Store.make_uuid(core),
             world_name = world_name,
-            mod_version = "0.1.4",
+            mod_version = "0.1.5",
             interval = interval,
         })
         sync:start()
@@ -123,7 +123,7 @@ else
 end
 
 if type(core.register_chatcommand) == "function" then
-    core.register_chatcommand("luantibridge_reset_uuid", {
+    core.register_chatcommand("mqttbridge_reset_uuid", {
         params = "",
         description = "Assign a new bridge UUID to this world",
         privs = {server = true},
@@ -132,7 +132,7 @@ if type(core.register_chatcommand) == "function" then
             if sync ~= nil then
                 sync:set_world_uuid(new_uuid)
             end
-            local message = "[luantibridge] UUID reset: " .. old_uuid .. " -> " .. new_uuid
+            local message = "[mqttbridge] UUID reset: " .. old_uuid .. " -> " .. new_uuid
             if type(core.chat_send_player) == "function" then
                 pcall(core.chat_send_player, name, message)
             end

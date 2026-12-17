@@ -1,4 +1,4 @@
--- Callback-driven sync loop for the luantibridge Luanti mod.
+-- Callback-driven sync loop for the mqttbridge Luanti mod.
 
 local M = {}
 
@@ -132,9 +132,9 @@ function Sync:_on_response(data, err)
     else
         local reason = tostring(err)
         if self.logged_error ~= reason then
-            local message = "[luantibridge] sync failed: " .. reason .. "; retrying with backoff."
+            local message = "[mqttbridge] sync failed: " .. reason .. "; retrying with backoff."
             if reason == "world_blocked" then
-                message = "[luantibridge] sync rejected: world_blocked; retrying with backoff."
+                message = "[mqttbridge] sync rejected: world_blocked; retrying with backoff."
             end
             if type(self.core.log) == "function" then
                 pcall(self.core.log, "warning", message)

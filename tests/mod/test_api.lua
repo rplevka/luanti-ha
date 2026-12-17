@@ -1,5 +1,5 @@
 local Stub = dofile("tests/mod/stub_core.lua")
-local Api = dofile("mod/luantibridge/api.lua")
+local Api = dofile("mod/mqttbridge/api.lua")
 
 local function make_http(responder)
     local requests = {}

@@ -4,10 +4,10 @@ local M = {}
 
 local MAX_CONTROLS = 128
 local MAX_ID_LENGTH = 64
-local LBM_NAME = "luantibridge:refresh"
+local LBM_NAME = "mqttbridge:refresh"
 local SWEEP_INTERVAL = 10
 
-local MODPREFIX = "luantibridge:"
+local MODPREFIX = "mqttbridge:"
 local LEVER_OFF = MODPREFIX .. "lever_off"
 local LEVER_ON = MODPREFIX .. "lever_on"
 local LAMP_OFF = MODPREFIX .. "lamp_off"
@@ -436,7 +436,7 @@ function Blocks:_on_place(itemstack, placer, pointed_thing)
     end
     if count >= MAX_CONTROLS then
         if self.core ~= nil and type(self.core.log) == "function" then
-            self.core.log("warning", "[luantibridge] control limit reached")
+            self.core.log("warning", "[mqttbridge] control limit reached")
         end
         return itemstack
     end
@@ -502,6 +502,23 @@ function Blocks:_register_nodes()
             end
         end
         core.register_node(entry.name, def)
+    end
+    -- Preserve blocks placed before the mod rename. Luanti resolves these
+    -- aliases while loading mapblocks; the refresh LBM then re-registers them.
+    if type(core.register_alias) == "function" then
+        local legacy = {
+            ["luantibridge:lever_off"] = LEVER_OFF,
+            ["luantibridge:lever_on"] = LEVER_ON,
+            ["luantibridge:lamp_off"] = LAMP_OFF,
+            ["luantibridge:lamp_on"] = LAMP_ON,
+            ["luantibridge:blinds_closed"] = BLINDS_CLOSED,
+            ["luantibridge:blinds_open"] = BLINDS_OPEN,
+            ["luantibridge:button_off"] = BUTTON_OFF,
+            ["luantibridge:button_on"] = BUTTON_ON,
+        }
+        for old_name, new_name in pairs(legacy) do
+            core.register_alias(old_name, new_name)
+        end
     end
 end
 
@@ -584,7 +601,7 @@ function Blocks:_register_tick()
             self:sweep_loaded_blocks()
         end)
         if not ok and type(core.log) == "function" then
-            pcall(core.log, "warning", "[luantibridge] block sweep failed: " .. tostring(err))
+            pcall(core.log, "warning", "[mqttbridge] block sweep failed: " .. tostring(err))
         end
     end)
 end

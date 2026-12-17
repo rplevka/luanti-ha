@@ -66,7 +66,7 @@ function Controls:_log(level, message)
 end
 
 function Controls:_log_failure(operation, id, err)
-    self:_log("error", "[luantibridge] " .. operation .. " failed (" .. err .. "): " .. tostring(id))
+    self:_log("error", "[mqttbridge] " .. operation .. " failed (" .. err .. "): " .. tostring(id))
 end
 
 function Controls:count()
@@ -205,7 +205,7 @@ function Controls:_switch_entry(rec)
     end
     if not rec.warned then
         local reason = ok and ("returned " .. type(value) .. ", expected boolean") or tostring(value)
-        self:_log("warning", "[luantibridge] switch '" .. tostring(rec.raw_id) .. "' getter failed: " .. reason)
+        self:_log("warning", "[mqttbridge] switch '" .. tostring(rec.raw_id) .. "' getter failed: " .. reason)
         rec.warned = true
     end
     if rec.last_state ~= nil then

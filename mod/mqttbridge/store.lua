@@ -1,4 +1,4 @@
--- Persistent world state for the luantibridge Luanti mod.
+-- Persistent world state for the mqttbridge Luanti mod.
 
 local M = {}
 
@@ -60,6 +60,36 @@ end
 local Store = {}
 Store.__index = Store
 
+local function read_world_uuid_override(core)
+    if type(core.get_worldpath) ~= "function" then
+        return nil
+    end
+    local ok, worldpath = pcall(core.get_worldpath)
+    if not ok or type(worldpath) ~= "string" or worldpath == "" then
+        return nil
+    end
+    local sep = rawget(_G, "DIR_DELIM") or "/"
+    local file = io.open(worldpath .. sep .. "world.mt", "r")
+    if file == nil then
+        return nil
+    end
+    local content = file:read("*a")
+    file:close()
+    if type(content) ~= "string" then
+        return nil
+    end
+    for line in content:gmatch("[^\r\n]+") do
+        local key, value = line:match("^%s*([%w%._%-]+)%s*=%s*(.-)%s*$")
+        if key == "mqttbridge.world_uuid" and type(value) == "string" then
+            value = value:gsub('^"', ""):gsub('"$', "")
+            if value:match(UUID_PATTERN) then
+                return value
+            end
+        end
+    end
+    return nil
+end
+
 function M.new(core)
     local self = setmetatable({
         core = core,
@@ -72,6 +102,13 @@ function Store:get_uuid()
     local existing = self.storage:get_string("uuid")
     if type(existing) == "string" and existing:match(UUID_PATTERN) then
         return existing
+    end
+    -- One-time migration from the old mod name: copy the old UUID from the
+    -- world's world.mt entry before generating a fresh identity.
+    local override = read_world_uuid_override(self.core)
+    if override ~= nil then
+        self.storage:set_string("uuid", override)
+        return override
     end
     local uuid = M.make_uuid(self.core)
     self.storage:set_string("uuid", uuid)

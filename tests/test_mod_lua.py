@@ -24,5 +24,5 @@ def test_lua_tests():
 
 def test_mod_lua_sources_compile():
     lua = lupa.LuaRuntime(unpack_returned_tuples=True)
-    for path in sorted((ROOT / "mod/luantibridge").glob("*.lua")):
+    for path in sorted((ROOT / "mod/mqttbridge").glob("*.lua")):
         lua.execute(f'assert(loadfile("{path}"))')

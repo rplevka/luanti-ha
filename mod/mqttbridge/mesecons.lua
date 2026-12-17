@@ -34,7 +34,7 @@ function M.detect(core)
 
     local function warn(message)
         if is_function(core.log) then
-            pcall(core.log, "warning", "[luantibridge] mesecons " .. message)
+            pcall(core.log, "warning", "[mqttbridge] mesecons " .. message)
         end
     end
 

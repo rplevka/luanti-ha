@@ -46,7 +46,7 @@ def _rgba(rows, x, y):
 def test_texture_files_are_distinct_16x16_rgba_pngs():
     blobs = []
     for name in NAMES:
-        path = ROOT / "mod/luantibridge/textures" / f"{name}.png"
+        path = ROOT / "mod/mqttbridge/textures" / f"{name}.png"
         color_type, rows = _read_png(path)
         assert color_type == 6, f"{name}.png must be RGBA (color type 6)"
         blobs.append(b"".join(rows))
@@ -54,7 +54,7 @@ def test_texture_files_are_distinct_16x16_rgba_pngs():
 
 
 def test_blinds_open_has_transparent_panes_and_closed_is_opaque():
-    _, open_rows = _read_png(ROOT / "mod/luantibridge/textures/blinds_open.png")
+    _, open_rows = _read_png(ROOT / "mod/mqttbridge/textures/blinds_open.png")
     assert _rgba(open_rows, 0, 0)[3] == 255, "open frame must stay opaque"
     assert _rgba(open_rows, 8, 2)[3] == 255, "open top slat must stay opaque"
     assert _rgba(open_rows, 8, 7)[3] == 0, "open pane must be transparent"
@@ -66,15 +66,15 @@ def test_blinds_open_has_transparent_panes_and_closed_is_opaque():
                 hidden.add((x, y))
     assert len(hidden) > 40, "open blinds must retain frame and slats"
 
-    _, closed_rows = _read_png(ROOT / "mod/luantibridge/textures/blinds_closed.png")
+    _, closed_rows = _read_png(ROOT / "mod/mqttbridge/textures/blinds_closed.png")
     for y in range(16):
         for x in range(16):
             assert _rgba(closed_rows, x, y)[3] == 255, "closed blinds must be opaque"
 
 
 def test_lever_off_is_red_indicator_and_lever_on_is_green():
-    _, off_rows = _read_png(ROOT / "mod/luantibridge/textures/lever_off.png")
-    _, on_rows = _read_png(ROOT / "mod/luantibridge/textures/lever_on.png")
+    _, off_rows = _read_png(ROOT / "mod/mqttbridge/textures/lever_off.png")
+    _, on_rows = _read_png(ROOT / "mod/mqttbridge/textures/lever_on.png")
     off_indicator = _rgba(off_rows, 8, 13)
     on_indicator = _rgba(on_rows, 8, 13)
     assert off_indicator[0] > off_indicator[1], "lever_off indicator must be red-ish"

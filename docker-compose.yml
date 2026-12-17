@@ -12,7 +12,7 @@ services:
 
 # Production deployments should terminate TLS at a reverse proxy in front of
 # this service on port 8080, expose only the HTTPS endpoint, and point the mod
-# setting luantibridge.url at that HTTPS URL, for example:
-# luantibridge.url = https://bridge.example.lan
+# setting mqttbridge.url at that HTTPS URL, for example:
+# mqttbridge.url = https://bridge.example.lan
 # Bridge state is kept in memory apart from the SQLite registry in ./data, so
 # run a single replica.

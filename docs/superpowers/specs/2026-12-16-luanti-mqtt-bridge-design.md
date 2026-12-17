@@ -110,7 +110,7 @@ their play sessions.
 ## Architecture
 
 ```text
-Luanti world (mod: luantibridge)
+Luanti world (mod: mqttbridge)
   -- POST /v1/worlds/<uuid>/sync (Bearer mod token) -->  luanti-bridge service
   <-- commands + acknowledgements in sync response ----  (FastAPI + SQLite)
                                                            |
@@ -142,7 +142,7 @@ The mod creates a random UUID on first load of a world and stores it in the
 world's mod storage (`core.get_mod_storage()`). Copying a world folder copies
 its UUID, which is desired for backups and moving a world between computers.
 Cloning a world for simultaneous use requires a new UUID: the mod provides a
-server-privilege chat command `/luantibridge_reset_uuid` that replaces the
+server-privilege chat command `/mqttbridge_reset_uuid` that replaces the
 stored UUID and reports the old and new UUIDs. Resetting only changes the
 local world; it does not retire, block, or delete the old UUID in the bridge,
 because the original copy may still be running under that UUID. If a clone
@@ -157,23 +157,23 @@ unique IDs. Renaming the world folder does not break the device.
 
 ## Luanti mod
 
-Repository path: `mod/luantibridge`.
+Repository path: `mod/mqttbridge`.
 
 ### Configuration
 
 Settings live in the world's or client's `minetest.conf`:
 
 ```ini
-secure.http_mods = luantibridge
-luantibridge.url = https://bridge.example.lan
-luantibridge.token = <BRIDGE_TOKEN>
-luantibridge.interval = 2
+secure.http_mods = mqttbridge
+mqttbridge.url = https://bridge.example.lan
+mqttbridge.token = <BRIDGE_TOKEN>
+mqttbridge.interval = 2
 ```
 
 - `url` and `token` are required. If either is missing, the mod logs one
   warning and stays idle.
 - `interval` is seconds between syncs, allowed range 1–10, default 2.
-- `secure.http_mods` must include `luantibridge`; installation docs show the
+- `secure.http_mods` must include `mqttbridge`; installation docs show the
   line. If other HTTP mods are already listed, the list must include all of
   them.
 
@@ -247,17 +247,17 @@ through sync when the bridge is reachable.
 
 | Block | Node names | Visual/behavior | Home Assistant entity |
 |---|---|---|---|
-| Lever | `luantibridge:lever_off`, `luantibridge:lever_on` | Wall/floor-field switch block; right-click toggles. With Mesecons, acts as receptor and emits power while on | `switch` |
-| Lamp | `luantibridge:lamp_off`, `luantibridge:lamp_on` | Lamp block; on state emits light (`light_source` 14). Right-click toggles. With Mesecons, acts as effector | `light` |
-| Window blinds | `luantibridge:blinds_closed`, `luantibridge:blinds_open` | Shutter block over an opening; closed blocks light and view, open is see-through and lets light pass. Right-click toggles. With Mesecons, acts as effector | `cover` (`device_class: shutter`) |
-| Push button | `luantibridge:button_off`, `luantibridge:button_on` | Button block; right-click gives a one-second pulse, then returns off. With Mesecons, acts as receptor pulse | `button` |
+| Lever | `mqttbridge:lever_off`, `mqttbridge:lever_on` | Wall/floor-field switch block; right-click toggles. With Mesecons, acts as receptor and emits power while on | `switch` |
+| Lamp | `mqttbridge:lamp_off`, `mqttbridge:lamp_on` | Lamp block; on state emits light (`light_source` 14). Right-click toggles. With Mesecons, acts as effector | `light` |
+| Window blinds | `mqttbridge:blinds_closed`, `mqttbridge:blinds_open` | Shutter block over an opening; closed blocks light and view, open is see-through and lets light pass. Right-click toggles. With Mesecons, acts as effector | `cover` (`device_class: shutter`) |
+| Push button | `mqttbridge:button_off`, `mqttbridge:button_on` | Button block; right-click gives a one-second pulse, then returns off. With Mesecons, acts as receptor pulse | `button` |
 
 - Only the resting/official state appears in creative inventory and `/giveme`:
-  `luantibridge:lever_off`, `luantibridge:lamp_off`,
-  `luantibridge:blinds_closed`, `luantibridge:button_off`. The other state
+  `mqttbridge:lever_off`, `mqttbridge:lamp_off`,
+  `mqttbridge:blinds_closed`, `mqttbridge:button_off`. The other state
   nodes are internal (`not_in_creative_inventory`), with `drop` pointing to
   the resting node.
-- Blocks ship 16×16 textures in `mod/luantibridge/textures/`, created for this
+- Blocks ship 16×16 textures in `mod/mqttbridge/textures/`, created for this
   project (no borrowed game textures). Names: `lever_off.png`, `lever_on.png`,
   `lamp_off.png`, `lamp_on.png`, `blinds_closed.png`, `blinds_open.png`,
   `button_off.png`, `button_on.png`.
@@ -318,7 +318,7 @@ Existing Mesecons levers and other game redstone systems are untouched.
 A mod registers a virtual boolean switch with:
 
 ```lua
-luantibridge.register_switch("porch", {
+mqttbridge.register_switch("porch", {
     label = "Porch switch",
     get = function() return porch_state end,
     set = function(value) porch_state = value end,
@@ -331,7 +331,7 @@ luantibridge.register_switch("porch", {
 - `get` returns a boolean; `set` receives a boolean.
 - Registration fails visibly (error log and return value) for invalid IDs,
   duplicate IDs, missing callbacks, or the 128-control limit.
-- `luantibridge.unregister_switch(id)` removes the switch; the next sync
+- `mqttbridge.unregister_switch(id)` removes the switch; the next sync
   omits it, and the service clears its discovery and state topics.
 - Failure contract: `set(value)` succeeds when it returns `nil` or `true` and
   does not raise; an error or an explicit `false` return means the command
@@ -680,7 +680,7 @@ can be unit-tested without a broker.
 Repository layout:
 
 ```text
-mod/luantibridge/      Luanti mod (Lua) and textures/
+mod/mqttbridge/      Luanti mod (Lua) and textures/
 src/luanti_bridge/     FastAPI service, MQTT, registry, discovery, admin static page
 tests/                 Python API/MQTT/watchdog/discovery tests
 tests/mod/             Lua stub-core tests for mod logic

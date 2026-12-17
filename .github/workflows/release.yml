@@ -39,7 +39,7 @@ jobs:
       - name: Package the Luanti mod
         run: |
           cd mod
-          zip -r ../luantibridge-mod.zip luantibridge
+          zip -r ../mqttbridge-mod.zip mqttbridge
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Log in to GHCR
@@ -61,5 +61,5 @@ jobs:
         with:
           files: |
             dist/*
-            luantibridge-mod.zip
+            mqttbridge-mod.zip
           generate_release_notes: true
