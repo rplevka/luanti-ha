@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "luanti-bridge"
-version = "0.1.6"
+version = "0.1.7"
 description = "Bridge Luanti worlds to Home Assistant over MQTT"
 requires-python = ">=3.12"
 dependencies = [

@@ -100,15 +100,17 @@ end
 
 function Store:get_uuid()
     local existing = self.storage:get_string("uuid")
-    if type(existing) == "string" and existing:match(UUID_PATTERN) then
-        return existing
-    end
-    -- One-time migration from the old mod name: copy the old UUID from the
-    -- world's world.mt entry before generating a fresh identity.
+    -- A valid world.mt override is authoritative while present. This lets an
+    -- existing world migrate even if the new mod already generated a UUID.
     local override = read_world_uuid_override(self.core)
     if override ~= nil then
-        self.storage:set_string("uuid", override)
+        if existing ~= override then
+            self.storage:set_string("uuid", override)
+        end
         return override
+    end
+    if type(existing) == "string" and existing:match(UUID_PATTERN) then
+        return existing
     end
     local uuid = M.make_uuid(self.core)
     self.storage:set_string("uuid", uuid)

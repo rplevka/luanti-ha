@@ -105,18 +105,19 @@ local world_mt = io.open(migrate_dir .. "/world.mt", "w")
 world_mt:write("gameid = minetest\nmqttbridge.world_uuid = 805593d3-3a00-4e81-b984-c8d7a9493ed5\n")
 world_mt:close()
 local migrate_core = Stub.new()
+migrate_core.storage.uuid = "11111111-1111-4111-8111-111111111111"
 migrate_core.get_worldpath = function()
     return migrate_dir
 end
 local migrate_store = Store.new(migrate_core)
 assert(migrate_store:get_uuid() == "805593d3-3a00-4e81-b984-c8d7a9493ed5",
-    "world.mt UUID override must migrate the old UUID")
+    "world.mt UUID override must replace an already generated UUID")
 assert(migrate_core.storage.uuid == "805593d3-3a00-4e81-b984-c8d7a9493ed5",
     "migrated UUID must persist in new mod storage")
+os.remove(migrate_dir .. "/world.mt")
 local migrate_old, migrate_new = migrate_store:reset_uuid()
 assert(migrate_old == "805593d3-3a00-4e81-b984-c8d7a9493ed5")
 assert_uuid(migrate_new, "migrated reset UUID")
 assert(migrate_new ~= migrate_old)
 assert(Store.new(migrate_core):get_uuid() == migrate_new,
-    "stored UUID must take precedence over world.mt after migration")
-os.remove(migrate_dir .. "/world.mt")
+    "stored UUID must be used after removing the world.mt override")

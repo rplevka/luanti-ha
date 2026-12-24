@@ -217,11 +217,13 @@ migrated:
    mqttbridge.world_uuid = <old-uuid>
    ```
 
-   The old UUID is visible in the bridge admin page. The new mod copies it
-   into its own mod storage on first load, so the Home Assistant device and
-   entities stay the same. After that, the line is ignored and can be removed.
-   If omitted, the world gets a new UUID and appears as a new Home Assistant
-   device while the old device goes unavailable.
+   The old UUID is visible in the bridge admin page. While this line is
+   present it overrides the UUID stored in the new mod, so the Home Assistant
+   device and entities stay the same even if the new mod already generated a
+   different UUID. Remove the line after the world syncs successfully; after
+   that the UUID stored by the new mod is used, including after
+   `/mqttbridge_reset_uuid`. If omitted, the world gets a new UUID and appears
+   as a new Home Assistant device while the old device goes unavailable.
 5. Placed blocks keep working: `luantibridge:*` node names are registered as
    aliases to `mqttbridge:*`, and the refresh LBM re-registers them as their
    chunks load.
